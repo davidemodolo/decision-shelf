@@ -15,6 +15,11 @@ import numpy as np
 from .languages import Language, default_language
 
 SAMPLE_RATE = 16000
+#: Proper nouns only: on noise Whisper repeats its prompt, and any other words would reach the model as speech.
+WHISPER_PROMPT = (
+    "PlayStation, PS2, PS Vita, Xbox 360, Nintendo Switch, Game Boy Advance, Nintendo DS, 3DS, "
+    "GameCube, Wii U, Mega Drive, Dreamcast, Pokémon."
+)
 
 # ctranslate2 needs cuDNN/cuBLAS at load time; the copies shipped with torch are preloaded.
 _LIBS_READY = False
@@ -49,17 +54,10 @@ def _preload_cuda_libs() -> None:
         pass
 
 
-def is_hallucination(text: str, prompt: str | None = None, lang: Language | None = None) -> bool:
-    """Typical Whisper output on silence or noise, which the language pack lists."""
+def is_prompt_echo(text: str) -> bool:
+    """Whisper repeating its prompt on near-silence; "Xbox 360" alone is legitimate, a run of several names is not."""
     t = text.strip(" .!?…").lower()
-    if not t:
-        return True
-    if (lang or default_language()).hallucinations.search(t):
-        return True
-    # Echoed prompt on near-silence counts only as a run of several words: "Xbox 360" alone is legitimate.
-    if prompt and t in prompt.lower() and ("," in t or len(t.split()) >= 4):
-        return True
-    return False
+    return not t or (t in WHISPER_PROMPT.lower() and ("," in t or len(t.split()) >= 4))
 
 
 class Transcriber:
@@ -76,9 +74,14 @@ class Transcriber:
         self.compute_type = compute_type or os.environ.get("COLLECTION_ASR_COMPUTE", "")
         self._model = None
         self._lock = threading.Lock()
+        self._load_lock = threading.Lock()
         self._error: str | None = None
 
-    def _load(self):
+    def load(self):
+        with self._load_lock:
+            return self._load_once()
+
+    def _load_once(self):
         if self._model is not None or self._error:
             return self._model
         _preload_cuda_libs()
@@ -102,47 +105,32 @@ class Transcriber:
         return None
 
     @property
-    def available(self) -> bool:
-        return self._load() is not None
-
-    @property
     def status(self) -> str:
-        if self.available:
+        """Never loads the model, so a status request does not wait for it."""
+        if self._model is not None:
             return f"{self.model_name} ({self.device}, {self.compute_type})"
-        return f"unavailable ({self._error})"
+        return f"unavailable ({self._error})" if self._error else "loading…"
 
-    def transcribe(self, pcm: np.ndarray, prompt: str | None = None, language: Language | None = None) -> str:
-        """The model is shared; only the language passed to Whisper (and the hallucination filter) varies per call."""
+    def transcribe(self, pcm: np.ndarray, language: Language | None = None) -> str:
+        """The model is shared; only the language passed to Whisper varies per call."""
         language = language or default_language()
-        model = self._load()
+        model = self.load()
         if model is None or pcm.size < SAMPLE_RATE // 4:
             return ""
         with self._lock:
             segments, _info = model.transcribe(
                 pcm.astype(np.float32),
-                language=language.whisper_language,
+                language=language.code,
                 beam_size=1,
                 best_of=1,
                 temperature=0.0,
                 condition_on_previous_text=False,
-                initial_prompt=prompt or None,
+                initial_prompt=WHISPER_PROMPT,
                 vad_filter=False,
                 without_timestamps=True,
             )
             text = " ".join(
                 s.text.strip() for s in segments if getattr(s, "no_speech_prob", 0.0) < 0.6
             ).strip()
-        return "" if is_hallucination(text, prompt, language) else text
+        return "" if is_prompt_echo(text) else text
 
-
-def transcribe_file(
-    path: str, transcriber: Transcriber | None = None, language: Language | None = None,
-) -> str:
-    import wave
-
-    with wave.open(path, "rb") as wf:
-        if wf.getframerate() != SAMPLE_RATE or wf.getnchannels() != 1:
-            raise ValueError("expected 16 kHz mono wav")
-        pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype=np.int16)
-    tr = transcriber or Transcriber()
-    return tr.transcribe(pcm.astype(np.float32) / 32768.0, language=language)

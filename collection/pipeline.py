@@ -13,8 +13,8 @@ from typing import Any, Callable
 import numpy as np
 
 from .asr import SAMPLE_RATE, Transcriber
-from .conversation import Conversation, DbStore, Store, item_to_dict  # noqa: F401
-from .decider import Backend, get_backend
+from .conversation import Conversation, Store, item_to_dict
+from .decider import Backend
 from .languages import Language, resolve_language
 from .vad import FRAME, Vad
 
@@ -29,10 +29,9 @@ TAIL = int(0.30 * SAMPLE_RATE)  # keep the last syllable VAD may clip
 class Session:
     def __init__(
         self,
+        backend: Backend,
         on_event: Callable[[dict], None] | None = None,
         transcriber: Transcriber | None = None,
-        backend: Backend | None = None,
-        use_model: bool = True,
         store: Store | None = None,
         threaded: bool = True,
         language: Language | str | None = None,
@@ -40,10 +39,8 @@ class Session:
         self.language = resolve_language(language)
         self.on_event = on_event or (lambda _e: None)
         self.transcriber = transcriber or Transcriber()
-        self.backend = backend if backend is not None else (get_backend() if use_model else None)
-        self.conversation = Conversation(
-            store=store, backend=self.backend, on_event=self._emit, language=self.language,
-        )
+        self.backend = backend
+        self.conversation = Conversation(backend=backend, store=store, on_event=self.on_event)
         self.vad = Vad(min_silence_ms=SILENCE_MS)
         self.lock = threading.Lock()
 
@@ -197,21 +194,19 @@ class Session:
             if kind == "partial":
                 _, seg, audio = job
                 started = time.perf_counter()
-                text = self.transcriber.transcribe(audio, prompt=self._prompt(), language=self.language)
-                elapsed = time.perf_counter() - started
-                self._decode_s = 0.7 * self._decode_s + 0.3 * elapsed
-                if seg <= self._closed_seg or not text or text == self.last_partial_text:
-                    return
-                self.last_partial_text = text
-                self.conversation.hear(text, final=False)
+                text = self.transcriber.transcribe(audio, language=self.language)
+                if seg > self._closed_seg and text and text != self.last_partial_text:
+                    self.last_partial_text = text
+                    self.conversation.hear(text, final=False)
+                # the model reads every partial too, so its time paces the next one
+                self._decode_s = 0.7 * self._decode_s + 0.3 * (time.perf_counter() - started)
             elif kind == "final":
                 _, _seg, audio = job
                 started = time.perf_counter()
-                text = self.transcriber.transcribe(audio, prompt=self._prompt(), language=self.language) if audio.size else ""
+                text = self.transcriber.transcribe(audio, language=self.language) if audio.size else ""
                 asr_ms = (time.perf_counter() - started) * 1000
                 self.last_partial_text = ""
                 if not text:
-                    self._emit_draft_refresh()
                     return
                 started = time.perf_counter()
                 self.conversation.hear(text, final=True)
@@ -231,18 +226,12 @@ class Session:
             if kind == "partial":
                 self._busy = False
 
-    def _emit_draft_refresh(self) -> None:
-        self.conversation.command("noop")
-
     def submit(self, fn: Callable[[], None]) -> None:
         with self._cv:
             self._finals.append(("call", fn))
             self._cv.notify()
         if not self.threaded:
             self._drain()
-
-    def push_text(self, text: str) -> None:
-        self.submit(lambda: self.conversation.hear(text, final=True))
 
     def flush(self, reason: str = "stop") -> None:
         with self.lock:
@@ -267,18 +256,11 @@ class Session:
         if self._thread is not None:
             self._thread.join(timeout)
 
-    def _prompt(self) -> str:
-        """Proper nouns only: on noise Whisper repeats its prompt, and any other words would land in the draft."""
-        return self.language.whisper_prompt
-
-    def _emit(self, event: dict) -> None:
-        self.on_event(event)
-
     def status(self) -> dict[str, Any]:
         return {
             "language": self.language.code,
             "asr": self.transcriber.status,
-            "decider": getattr(self.backend, "name", "off"),
+            "decider": self.backend.name,
             "speaking": self.in_speech,
             "draft": item_to_dict(self.conversation.draft) if self.conversation.draft else None,
         }
