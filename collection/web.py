@@ -15,6 +15,7 @@ from . import db
 from .asr import Transcriber
 from .conversation import DbStore
 from .decider import LazyBackend
+from .item import PACKAGING_LABELS, UnknownPackaging, resolve_packaging
 from .languages import UnknownLanguage, available_languages, default_language, resolve_language
 from .lexicon import CONSOLE_LABELS, EDITIONS, REGIONS, console_groups
 from .pipeline import Session
@@ -77,6 +78,15 @@ def languages() -> dict[str, Any]:
     return {"default": default_language().code, "languages": available_languages()}
 
 
+@app.get("/api/packaging")
+def packaging() -> dict[str, Any]:
+    """What a new draft assumes about box and manual until the speaker says otherwise."""
+    return {
+        "default": resolve_packaging(),
+        "options": [{"code": code, "name": name} for code, name in PACKAGING_LABELS.items()],
+    }
+
+
 @app.post("/api/items")
 def create_item(item: dict = Body(...)) -> dict[str, Any]:
     with db.connection() as conn:
@@ -108,12 +118,14 @@ def export_csv() -> str:
 
 
 @app.websocket("/ws")
-async def ws_endpoint(websocket: WebSocket, language: str | None = None) -> None:
+async def ws_endpoint(websocket: WebSocket, language: str | None = None, packaging: str | None = None) -> None:
     await websocket.accept()
     try:
         lang = resolve_language(language)
-    except UnknownLanguage as exc:
-        await websocket.send_json({"type": "error", "code": "unknown_language", "message": str(exc)})
+        assumed = resolve_packaging(packaging)
+    except (UnknownLanguage, UnknownPackaging) as exc:
+        code = "unknown_language" if isinstance(exc, UnknownLanguage) else "unknown_packaging"
+        await websocket.send_json({"type": "error", "code": code, "message": str(exc)})
         await websocket.close(code=1008)
         return
     loop = asyncio.get_running_loop()
@@ -123,7 +135,10 @@ async def ws_endpoint(websocket: WebSocket, language: str | None = None) -> None
     def emit(event: dict) -> None:
         loop.call_soon_threadsafe(outgoing.put_nowait, event)
 
-    session = Session(backend=BACKEND, on_event=emit, transcriber=TRANSCRIBER, store=DbStore(), language=lang)
+    session = Session(
+        backend=BACKEND, on_event=emit, transcriber=TRANSCRIBER, store=DbStore(),
+        language=lang, assumed_packaging=assumed,
+    )
     conv = session.conversation
 
     def worker() -> None:

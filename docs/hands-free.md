@@ -22,6 +22,25 @@ A command can follow a description in the same breath ("Tekken 3 per
 PlayStation, salva"): the description is applied first. Commands are understood
 by meaning, in any phrasing and in the spoken language, not from a list.
 
+## What is assumed
+
+Most games on a shelf have their box and manual, so a new draft starts with
+both, marked *assumed* (dashed in the UI) until you say otherwise: "senza
+manuale" or "solo cartuccia" replaces the assumption, and so does any value you
+say or type. What is assumed is a setting:
+
+| value | a new draft assumes |
+|---|---|
+| `complete` (default) | box and manual |
+| `box` | the box only |
+| `none` | nothing: box and manual stay "Not said yet" |
+
+Set the default with `COLLECTION_ASSUMED_PACKAGING`, or change it from the
+**If not said** selector in the header (kept in the browser, applies to the
+next connection, like the language).
+
+## Saving
+
 Stopping the mic or closing the page saves the draft. A draft without a title is
 not saved. Every save shows a toast with "Undo", and any saved item can be
 reopened from the lists.

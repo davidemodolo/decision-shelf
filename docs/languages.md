@@ -24,6 +24,11 @@ language is one line in `collection/languages.py`, with a Whisper language code.
 
 ## Web API
 
+The assumed packaging (see [Hands-free session](hands-free.md)) works the same
+way: `GET /api/packaging` returns `{"default": "complete", "options": [...]}`,
+`WS /ws?packaging=box` sets it, `hello` carries it, and an unknown value gets
+`code: "unknown_packaging"`.
+
 * `GET /api/languages` returns `{"default": "it", "languages": [{"code": "it", "name": "Italiano"}, ...]}`.
 * `WS /ws?language=en` opens a session in that language; without the parameter
   the default applies. The first event, `hello`, carries the session's

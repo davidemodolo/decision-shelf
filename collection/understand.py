@@ -121,7 +121,7 @@ def summary(item: Item | None) -> str:
     if item.console:
         parts.append(CONSOLE_LABELS.get(item.console, item.console))
     for name, label in (("has_box", "box"), ("has_manual", "manual")):
-        if name in item.decisions:
+        if name in item.stated():
             parts.append(f"{label}: {'yes' if getattr(item, name) else 'no'}")
     return ", ".join(parts)
 

@@ -101,6 +101,7 @@
   .tg.yes{border-color:var(--ok);color:var(--ok);background:rgba(61,220,132,.08)}
   .tg.no{border-color:var(--bad);color:var(--bad);background:rgba(248,113,113,.07)}
   .tg.unk{border-style:dashed}
+  .tg.assumed{border-style:dashed;opacity:.75}
   .dfoot{display:flex;gap:8px;align-items:center;margin-top:14px}
   .dfoot .muted{flex:1;font-size:12px}
   .btn{background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);padding:7px 13px;cursor:pointer}
@@ -144,6 +145,7 @@
     <span title="Speech recognition"><i class="led" id="asr-led"></i>ASR <b id="asr">…</b></span>
     <span title="Decision model"><i class="led" id="dec-led"></i>Model <b id="dec">…</b></span>
     <span title="Spoken language">Language <select id="lang" aria-label="Spoken language"></select></span>
+    <span title="What a new game is assumed to have until you say otherwise">If not said <select id="packaging" aria-label="Assumed packaging"></select></span>
   </div>
   <div class="stats">
     <div><b id="st-games">0</b> games</div>
@@ -213,7 +215,7 @@ let LIB = [];
 let filter = 'all';
 const session = new Map();   // id -> item (saved during this page session)
 
-const SRC = { voice: 'voice', user: 'you', catalog: 'catalog' };
+const SRC = { voice: 'voice', user: 'you', catalog: 'catalog', assumed: 'assumed' };
 const srcLabel = s => SRC[s] || '';
 const confCls = (it, k) => {
   if (!(k in (it.confidence || {}))) return 'unk';
@@ -333,7 +335,9 @@ function updateDraft(it, live, willSave, reopenedId) {
   for (const b of host.querySelectorAll('.tg')) {
     const k = b.dataset.k, known = k in (it.confidence || {}) || (k === 'has_game');
     const on = !!it[k];
-    b.className = 'tg ' + (!known ? 'unk' : on ? 'yes' : 'no');
+    const assumed = (it.source || {})[k] === 'assumed';
+    b.className = 'tg ' + (!known ? 'unk' : on ? 'yes' : 'no') + (assumed ? ' assumed' : '');
+    b.title = assumed ? 'assumed until you say otherwise' : '';
     b.querySelector('i').textContent = !known ? '?' : on ? '✓' : '✕';
     if (known && (prev[k] !== it[k] || !(k in (prev.confidence || {}))) && prev.uid === it.uid) flash(b);
   }
@@ -438,35 +442,42 @@ function toast(msg, action, fn) {
 }
 
 // ── websocket ──────────────────────────────────────────────────────
-const LANGUAGE_KEY = 'spokenLanguage';
-let ws, languages = [], defaultLanguage = null, spokenLanguage = localStorage.getItem(LANGUAGE_KEY);
+// Session settings: chosen in the header, kept in the browser, sent when the WebSocket opens.
+const SETTINGS = {
+  language: { select: '#lang', key: 'spokenLanguage', url: '/api/languages', list: 'languages', error: 'unknown_language' },
+  packaging: { select: '#packaging', key: 'assumedPackaging', url: '/api/packaging', list: 'options', error: 'unknown_packaging' },
+};
+let ws;
+for (const s of Object.values(SETTINGS)) Object.assign(s, { options: [], fallback: null, value: localStorage.getItem(s.key) });
 
-function showLanguage(code) {
-  const lang = languages.find(l => l.code === code);
-  if (!lang) return;
-  spokenLanguage = code;
-  $('#lang').value = code;
+function showSetting(name, code) {
+  const s = SETTINGS[name];
+  if (!s.options.some(o => o.code === code)) return;
+  s.value = code;
+  $(s.select).value = code;
 }
 
-async function loadLanguages() {
-  const body = await (await fetch('/api/languages')).json();
-  languages = body.languages;
-  defaultLanguage = body.default;
-  $('#lang').replaceChildren(...languages.map(l => el('option', { value: l.code }, l.name)));
-  showLanguage(languages.some(l => l.code === spokenLanguage) ? spokenLanguage : defaultLanguage);
+async function loadSettings() {
+  for (const [name, s] of Object.entries(SETTINGS)) {
+    const body = await (await fetch(s.url)).json();
+    s.options = body[s.list];
+    s.fallback = body.default;
+    $(s.select).replaceChildren(...s.options.map(o => el('option', { value: o.code }, o.name)));
+    showSetting(name, s.options.some(o => o.code === s.value) ? s.value : s.fallback);
+    $(s.select).addEventListener('change', e => {
+      if (listening) stopMic();
+      localStorage.setItem(s.key, e.target.value);
+      showSetting(name, e.target.value);
+      ws.close();
+    });
+  }
 }
-
-$('#lang').addEventListener('change', e => {
-  if (listening) stopMic();
-  localStorage.setItem(LANGUAGE_KEY, e.target.value);
-  showLanguage(e.target.value);
-  ws.close();
-});
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const query = spokenLanguage ? `?language=${encodeURIComponent(spokenLanguage)}` : '';
-  ws = new WebSocket(`${proto}://${location.host}/ws${query}`);
+  const query = new URLSearchParams();
+  for (const [name, s] of Object.entries(SETTINGS)) if (s.value) query.set(name, s.value);
+  ws = new WebSocket(`${proto}://${location.host}/ws?${query}`);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = ev => handle(JSON.parse(ev.data));
   ws.onclose = () => setTimeout(connect, 1200);
@@ -475,7 +486,7 @@ function connect() {
 function handle(m) {
   const tr = $('#transcript');
   switch (m.type) {
-    case 'hello': showLanguage(m.language); setStatus(m.asr, m.decider); break;
+    case 'hello': showSetting('language', m.language); showSetting('packaging', m.packaging); setStatus(m.asr, m.decider); break;
     case 'speech_start': $('#mic').classList.add('speaking'); $('#state').textContent = 'Listening to you…'; break;
     case 'speech_end': $('#mic').classList.remove('speaking'); $('#state').textContent = listening ? 'Listening' : 'Press and speak'; break;
     case 'draft':
@@ -492,7 +503,9 @@ function handle(m) {
     case 'discarded': toast(m.reason === 'missing_title' ? 'Draft has no title: not saved' : 'Draft discarded'); break;
     case 'timing': $('#lat').textContent = `ASR ${Math.round(m.asr_ms)} ms · decision ${Math.round(m.decide_ms)} ms`; break;
     case 'error':
-      if (m.code === 'unknown_language') { localStorage.removeItem(LANGUAGE_KEY); showLanguage(defaultLanguage); }
+      for (const [name, s] of Object.entries(SETTINGS)) {
+        if (m.code === s.error) { localStorage.removeItem(s.key); s.value = null; showSetting(name, s.fallback); }
+      }
       toast('Error: ' + m.message);
       break;
   }
@@ -603,7 +616,7 @@ $('#exportbtn').addEventListener('click', async () => {
 const meter = $('#vumeter');
 for (let i = 0; i < 22; i++) meter.append(el('i'));
 
-refresh().then(loadLanguages).finally(connect);
+refresh().then(loadSettings).finally(connect);
 </script>
 </body>
 </html>

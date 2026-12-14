@@ -14,6 +14,7 @@ SCRIPT = {
     "ce l'ho anche per PS4": {"about": "copy", "console": "PS4"},
     "Tekken 3 per PlayStation, salva": {"about": "new", "title": "Tekken 3", "console": "PS1", "command": "save"},
     "per GameCube": {"about": "details", "console": "GC"},
+    "senza manuale": {"about": "details", "has_manual": "no"},
     "salva": {"command": "save"},
     "scarta": {"command": "discard"},
     "annulla l'ultimo": {"command": "undo"},
@@ -138,6 +139,7 @@ def test_partial_commands_are_not_executed():
     conv.hear("salva", final=False)
     assert conv.draft is not None and store.items == {}
 
+
 def test_a_reopened_item_can_still_be_corrected_by_voice(tmp_path, monkeypatch):
     """Saved values come back as spoken ones, not as edits, so the voice can still change them."""
     from collection.conversation import DbStore
@@ -150,3 +152,27 @@ def test_a_reopened_item_can_still_be_corrected_by_voice(tmp_path, monkeypatch):
     conv.hear("anzi per PS3")
     assert conv.draft.console == "PS3"
 
+
+def test_box_and_manual_are_assumed_until_said_otherwise():
+    conv, _, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    assert (conv.draft.has_box, conv.draft.has_manual) == (True, True)
+    assert conv.draft.decisions["has_box"].source == "assumed"
+    conv.hear("senza manuale")
+    assert (conv.draft.has_box, conv.draft.has_manual) == (True, False)
+
+
+def test_another_copy_starts_from_the_assumption_too():
+    conv, _, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("senza manuale")
+    conv.hear("ce l'ho anche per PS4")
+    assert conv.draft.has_manual is True
+
+
+def test_what_is_assumed_can_be_configured():
+    for packaging, expected in (("box", (True, None)), ("none", (None, None))):
+        conv = Conversation(backend=ScriptedModel(SCRIPT), assumed_packaging=packaging)
+        conv.hear("Dark Souls per Xbox 360")
+        said = tuple(getattr(conv.draft, f) if f in conv.draft.decisions else None for f in ("has_box", "has_manual"))
+        assert said == expected

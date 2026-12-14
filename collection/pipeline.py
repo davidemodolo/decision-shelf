@@ -35,12 +35,15 @@ class Session:
         store: Store | None = None,
         threaded: bool = True,
         language: Language | str | None = None,
+        assumed_packaging: str | None = None,
     ) -> None:
         self.language = resolve_language(language)
         self.on_event = on_event or (lambda _e: None)
         self.transcriber = transcriber or Transcriber()
         self.backend = backend
-        self.conversation = Conversation(backend=backend, store=store, on_event=self.on_event)
+        self.conversation = Conversation(
+            backend=backend, store=store, on_event=self.on_event, assumed_packaging=assumed_packaging,
+        )
         self.vad = Vad(min_silence_ms=SILENCE_MS)
         self.lock = threading.Lock()
 
@@ -259,6 +262,7 @@ class Session:
     def status(self) -> dict[str, Any]:
         return {
             "language": self.language.code,
+            "packaging": self.conversation.packaging,
             "asr": self.transcriber.status,
             "decider": self.backend.name,
             "speaking": self.in_speech,

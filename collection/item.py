@@ -1,12 +1,28 @@
-"""The draft item and the provenance of each of its fields."""
+"""The draft item, the provenance of each of its fields and what is assumed before anything is said."""
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import Any
 
 #: Who set a field, weakest first: a source never overwrites a stronger one.
-SOURCES = ("catalog", "voice", "user")
+SOURCES = ("assumed", "catalog", "voice", "user")
+
+PACKAGING_ENV = "COLLECTION_ASSUMED_PACKAGING"
+#: What a new draft takes for granted until the speaker says otherwise.
+ASSUMED_PACKAGING: dict[str, tuple[str, ...]] = {
+    "complete": ("has_box", "has_manual"),
+    "box": ("has_box",),
+    "none": (),
+}
+PACKAGING_LABELS = {"complete": "box + manual", "box": "box only", "none": "nothing"}
+
+
+class UnknownPackaging(ValueError):
+    def __init__(self, value: str) -> None:
+        super().__init__(f"unknown assumed packaging {value!r} (available: {', '.join(ASSUMED_PACKAGING)})")
+
 
 @dataclass
 class Decision:
@@ -65,10 +81,29 @@ class Item:
         return True
 
     def stated(self) -> set[str]:
-        """Fields that come from what was said or typed, not from the catalogue."""
-        return {k for k, d in self.decisions.items() if d.source != "catalog"}
+        """Fields that come from what was said or typed, not from the catalogue or an assumption."""
+        return {k for k, d in self.decisions.items() if d.source in {"voice", "user"}}
 
     @property
     def needs_review(self) -> bool:
         return not self.title or self.conf("title") < 0.6 or (self.kind == "game" and self.console is None)
 
+
+def resolve_packaging(value: str | None = None) -> str:
+    """The given setting, else ``COLLECTION_ASSUMED_PACKAGING``, else "complete"."""
+    value = (value or os.environ.get(PACKAGING_ENV) or "complete").strip().lower()
+    if value not in ASSUMED_PACKAGING:
+        raise UnknownPackaging(value)
+    return value
+
+
+def new_item(packaging: str) -> Item:
+    item = Item()
+    assume(item, packaging)
+    return item
+
+
+def assume(item: Item, packaging: str) -> None:
+    for name in ASSUMED_PACKAGING[packaging]:
+        if name not in item.decisions:
+            item.set(name, True, 0.5, "assumed")

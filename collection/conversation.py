@@ -13,7 +13,7 @@ from typing import Any, Callable, Protocol
 
 from . import titles
 from .decider import Backend
-from .item import Item
+from .item import Item, assume, new_item, resolve_packaging
 from .understand import NOT_SAID, Reading, read
 
 ITEM_FIELDS = {f.name for f in dataclasses.fields(Item)} - {"decisions", "transcript", "kind"}
@@ -105,7 +105,7 @@ def _identity(item: Item) -> Item:
     return copy_
 
 
-def _advance(draft: Item | None, reading: Reading) -> tuple[Item | None, Item | None]:
+def _advance(draft: Item | None, reading: Reading, packaging: str) -> tuple[Item | None, Item | None]:
     """The draft after this sentence, and the draft it closes (to be saved), if any."""
     if reading.about == NOT_SAID:
         return draft, None
@@ -113,7 +113,10 @@ def _advance(draft: Item | None, reading: Reading) -> tuple[Item | None, Item | 
     if reading.about in {"new", "copy"} and not _is_empty(draft):
         closed = draft
         draft = _identity(draft) if reading.about == "copy" else Item()
-    draft = copy.deepcopy(draft) if draft is not None and closed is None else (draft or Item())
+    elif draft is not None:
+        draft = copy.deepcopy(draft)
+    draft = draft or Item()
+    assume(draft, packaging)
     for name, (value, conf) in reading.fields.items():
         draft.set(name, value, conf, "voice")
     draft.transcript = " · ".join(t for t in (draft.transcript, reading.text) if t)
@@ -126,8 +129,10 @@ class Conversation:
         backend: Backend,
         store: Store | None = None,
         on_event: Callable[[dict], None] | None = None,
+        assumed_packaging: str | None = None,
     ) -> None:
         self._lock = threading.RLock()
+        self.packaging = resolve_packaging(assumed_packaging)
         self.backend = backend
         self.store = store or MemoryStore()
         self.emit = on_event or (lambda _e: None)
@@ -145,7 +150,7 @@ class Conversation:
         if not final:
             self._preview(reading)
             return
-        draft, closed = _advance(self.draft, reading)
+        draft, closed = _advance(self.draft, reading, self.packaging)
         if closed is not None:
             self._save(closed, reason="new_item")
             self._start(draft)
@@ -216,7 +221,7 @@ class Conversation:
     @_locked
     def edit(self, changes: dict[str, Any]) -> None:
         if self.draft is None:
-            self._start(Item())
+            self._start(new_item(self.packaging))
         draft = self.draft
         assert draft is not None
         for name, value in changes.items():
@@ -252,7 +257,7 @@ class Conversation:
         return item_id
 
     def _preview(self, reading: Reading) -> None:
-        draft, closed = _advance(copy.deepcopy(self.draft), reading)
+        draft, closed = _advance(copy.deepcopy(self.draft), reading, self.packaging)
         self.emit({
             "type": "draft",
             "final": False,

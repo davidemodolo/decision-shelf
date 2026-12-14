@@ -56,7 +56,8 @@ mic ─▶ VAD ─▶ Whisper ─▶ decision model ─▶ draft ─▶ SQLite
 
 * **No word lists, no rules**: the model understands "completo", "CIB" and
   "complete in box" from a definition, not a dictionary.
-* **Every field can be "not said"**: unknown stays unknown, never invented.
+* **Every field can be "not said"**: the model never invents a value. Box and
+  manual are assumed present until you say otherwise (configurable).
 * **About half a second** per sentence on an RTX 3090, measured on a labelled
   set of sentences (`python -m collection eval`).
 * **What you type wins**: values you edit in the UI are never overwritten.

@@ -28,9 +28,10 @@ Two choices make this reliable:
    title is "salva", the language is Italian because the sentence is). So the
    fields of a sentence that is not about a game are dropped, whatever they say.
 
-Every field keeps its confidence and its source (`voice`, `catalog`, `you`). A
-weaker source never overwrites a stronger one: the catalogue fills gaps, what
-you say overwrites what you said before, what you type in the UI is final.
+Every field keeps its confidence and its source (`assumed`, `catalog`, `voice`,
+`you`). A weaker source never overwrites a stronger one: assumptions (box and
+manual, see [Hands-free session](hands-free.md)) and the catalogue fill gaps,
+what you say overwrites what you said before, what you type in the UI is final.
 A reopened item comes back as said, so the voice can still correct it.
 
 ## The stack
