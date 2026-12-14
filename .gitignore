@@ -1,0 +1,27 @@
+# environment
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+!.env.example
+
+# personal collection and generated data: never commit
+data/
+collection.db*
+collection_export.csv
+*.csv
+!data.example.csv
+
+# models (~9 GB): download them, see README
+models/
+
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
+IDEA.md
+CLAUDE.md
+# built docs
+site/

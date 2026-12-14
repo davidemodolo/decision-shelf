@@ -1,0 +1,17 @@
+.env
+.env.*
+.git/
+.venv/
+data/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+collection.db*
+collection_export.csv
+*.csv
+# models are mounted at runtime; only the decider's inference code is built in
+models/*
+!models/pplx-decider-flash-v1.3/
+models/pplx-decider-flash-v1.3/*
+!models/pplx-decider-flash-v1.3/source/

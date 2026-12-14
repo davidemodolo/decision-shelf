@@ -1,0 +1,22 @@
+site_name: decision-shelf
+site_description: Local voice cataloguing for physical video games and trading cards
+site_url: https://davidemodolo.github.io/decision-shelf/
+repo_url: https://github.com/davidemodolo/decision-shelf
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - content.code.copy
+markdown_extensions:
+  - tables
+  - admonition
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Hands-free session: hands-free.md
+  - Languages: languages.md
+  - Running it: running.md
+  - Decision model: decision-model.md
+  - Schema: schema.md
+  - Development: development.md
