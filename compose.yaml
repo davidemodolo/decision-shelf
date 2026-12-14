@@ -1,0 +1,24 @@
+services:
+  decision-shelf:
+    build: .
+    image: decision-shelf:latest
+    restart: unless-stopped
+    # your user, so files in ./data and the HF cache stay yours (not root's)
+    user: "${UID:-1000}:${GID:-1000}"
+    # localhost only: the browser allows the microphone on http://localhost
+    ports:
+      - "127.0.0.1:8765:8765"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/data                      # collection, game catalogue, exports, GPU kernel cache
+      - ./models:/app/models:ro           # pplx-decider-flash-v1.3 (9 GB)
+      - ${HF_CACHE:-~/.cache/huggingface}:/hf   # Whisper weights (downloaded on first use)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
