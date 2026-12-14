@@ -1,4 +1,4 @@
-# decision-shelf: voice cataloguing app (Whisper + rules + pplx-decider + SQLite).
+# decision-shelf: voice cataloguing app (Whisper + pplx-decider + SQLite).
 # Models, database and caches are NOT in the image: see compose.yaml volumes.
 FROM python:3.12-slim
 

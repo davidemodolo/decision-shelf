@@ -5,11 +5,12 @@ from __future__ import annotations
 import csv
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterator
 
-from .extract import Decision, Item
+from .item import Decision, Item
 
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ["COLLECTION_DB"])
@@ -67,6 +68,15 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     return conn
 
 
+@contextmanager
+def connection(path: Path | str | None = None) -> Iterator[sqlite3.Connection]:
+    conn = connect(path)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
 def item_to_row(item: Item) -> dict[str, Any]:
     conf = min(
         (d.conf for name, d in item.decisions.items()
@@ -109,23 +119,23 @@ def row_to_item(row: dict[str, Any]) -> Item:
     item = Item(kind=row.get("kind") or "game")
     for name in _TEXT:
         setattr(item, name, row.get(name) or "")
-    item.raw_title = item.title
     item.console = row.get("console") or None
     item.language = row.get("language") or None
     for name in _BOOL:
         setattr(item, name, bool(row.get(name)))
     item.condition_score = row.get("condition_score")
     item.quantity = row.get("quantity") or 1
+    # Saved values come back as spoken ones, so the voice can still correct a reopened item.
     for name in ("title", "console", "language", "edition", "condition_score",
                  "set_name", "card_number", "variant", "grade"):
         value = getattr(item, name)
         if value not in (None, ""):
-            item.decisions[name] = Decision(value, 1.0, "user")
+            item.decisions[name] = Decision(value, 1.0, "voice")
     if item.canonical_title:
-        item.decisions["canonical_title"] = Decision(item.canonical_title, 1.0, "user")
+        item.decisions["canonical_title"] = Decision(item.canonical_title, 1.0, "catalog")
     if item.kind == "game":
         for name in _BOOL:
-            item.decisions[name] = Decision(getattr(item, name), 1.0, "user")
+            item.decisions[name] = Decision(getattr(item, name), 1.0, "voice")
     return item
 
 
@@ -198,6 +208,3 @@ def export_csv(conn: sqlite3.Connection, path: str | Path) -> int:
             writer.writerow(r)
     return len(rows)
 
-
-def bulk_insert(conn: sqlite3.Connection, items: Iterable[Item]) -> list[int]:
-    return [insert(conn, i) for i in items]

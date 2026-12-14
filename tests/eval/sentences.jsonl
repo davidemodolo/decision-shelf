@@ -1,0 +1,46 @@
+{"text": "Ho trovato il professor Layton e il paese dei misteri in italiano completo", "expect": {"about": "new", "title": "professor Layton e il paese dei misteri", "language": "ITA", "has_box": true, "has_manual": true}}
+{"text": "Ho trovato il professor Layton, il paese dei misteri, in italiano, completo", "expect": {"about": "new", "title": "professor Layton, il paese dei misteri", "language": "ITA", "has_box": true, "has_manual": true}}
+{"text": "Dark Souls per Xbox 360, con scatola, senza istruzioni", "expect": {"about": "new", "title": "Dark Souls", "console": "X360", "has_box": true, "has_manual": false}}
+{"text": "Metroid Dread per Switch, sigillato", "expect": {"about": "new", "title": "Metroid Dread", "console": "NSW", "sealed": true}}
+{"text": "Mario Kart Double Dash per GameCube, condizioni 8 su 10", "expect": {"title": "Mario Kart Double Dash", "console": "GC", "condition_score": 8, "has_box": null}}
+{"text": "Final Fantasy VII per PlayStation, edizione Platinum, versione PAL", "expect": {"title": "Final Fantasy VII", "console": "PS1", "edition": "Platinum", "language": "PAL"}}
+{"text": "Pokémon Smeraldo per Game Boy Advance, solo cartuccia", "expect": {"title": "Pokémon Smeraldo", "console": "GBA", "has_box": false, "has_manual": false}}
+{"text": "Ne ho due copie di Super Mario 64", "expect": {"title": "Super Mario 64", "quantity": 2}}
+{"text": "Zelda Ocarina of Time per Nintendo 64, la scatola è un po' rovinata", "expect": {"title": "Zelda Ocarina of Time", "console": "N64", "has_box": true}}
+{"text": "Grow Up for PS4, no manual", "expect": {"about": "new", "title": "Grow Up", "console": "PS4", "has_manual": false}}
+{"text": "I picked up Lost and Found for the DS, boxed", "expect": {"title": "Lost and Found", "console": "DS", "has_box": true}}
+{"text": "Fired Up for PSP, complete in box", "expect": {"title": "Fired Up", "console": "PSP", "has_box": true, "has_manual": true}}
+{"text": "Halo 3 for Xbox 360, the Limited Edition", "expect": {"title": "Halo 3", "console": "X360", "edition": "Limited Edition"}}
+{"text": "Just Dance 4 for Wii, Italian copy", "expect": {"title": "Just Dance 4", "console": "WII", "language": "ITA"}}
+{"text": "per PlayStation 2", "draft": {"title": "Kingdom Hearts"}, "expect": {"about": "details", "console": "PS2", "title": null}}
+{"text": "completo", "draft": {"title": "Dark Souls", "console": "X360"}, "expect": {"about": "details", "has_box": true, "has_manual": true}}
+{"text": "senza manuale", "draft": {"title": "Dark Souls", "console": "X360"}, "expect": {"about": "details", "has_manual": false}}
+{"text": "anzi no, è per PS3", "draft": {"title": "Dark Souls", "console": "X360"}, "expect": {"about": "details", "console": "PS3"}}
+{"text": "condizioni sette su dieci", "draft": {"title": "Dark Souls"}, "expect": {"about": "details", "condition_score": 7}}
+{"text": "Poi c'è Crash Bandicoot per PlayStation", "draft": {"title": "Dark Souls", "console": "X360"}, "expect": {"about": "new", "title": "Crash Bandicoot", "console": "PS1"}}
+{"text": "Spyro the Dragon", "draft": {"title": "Dark Souls", "console": "X360"}, "expect": {"about": "new", "title": "Spyro the Dragon"}}
+{"text": "ce l'ho anche per PS4", "draft": {"title": "Dark Souls", "console": "PS3"}, "expect": {"about": "copy", "console": "PS4"}}
+{"text": "I also have it on Switch", "draft": {"title": "Hollow Knight", "console": "PC"}, "expect": {"about": "copy", "console": "NSW"}}
+{"text": "salva", "draft": {"title": "Dark Souls"}, "expect": {"about": "not_said", "command": "save"}}
+{"text": "prossimo", "draft": {"title": "Dark Souls"}, "expect": {"about": "not_said", "command": "save"}}
+{"text": "scarta", "draft": {"title": "Dark Souls"}, "expect": {"about": "not_said", "command": "discard"}}
+{"text": "annulla l'ultimo", "draft": {"title": "Dark Souls"}, "expect": {"about": "not_said", "command": "undo"}}
+{"text": "riapri l'ultimo", "expect": {"about": "not_said", "command": "reopen"}}
+{"text": "Tekken 3 per PlayStation, salva", "expect": {"about": "new", "title": "Tekken 3", "console": "PS1", "command": "save"}}
+{"text": "next one", "draft": {"title": "Halo 3"}, "expect": {"about": "not_said", "command": "save"}}
+{"text": "Sottotitoli creati dalla comunità Amara.org", "expect": {"about": "not_said", "command": "not_said", "title": null}}
+{"text": "aspetta che prendo l'altra scatola", "draft": {"title": "Dark Souls"}, "expect": {"about": "not_said", "command": "not_said"}}
+{"text": "Thanks for watching!", "expect": {"about": "not_said", "command": "not_said", "title": null}}
+{"text": "Poi Zelda Tears of the Kingdom per Switch in limited edition italiana.", "draft": {"title": "Zelda Wind Waker", "console": "WIIU"}, "expect": {"about": "new", "title": "Zelda Tears of the Kingdom", "console": "NSW", "language": "ITA", "edition": "Limited Edition", "sealed": null}}
+{"text": "Condizione 10 su 10.", "draft": {"title": "Zelda Tears of the Kingdom", "console": "NSW"}, "expect": {"about": "details", "condition_score": 10, "sealed": null, "has_box": null, "has_manual": null, "language": null}}
+{"text": "Condizioni 8 su 10.", "draft": {"title": "Zelda Wind Waker", "console": "WIIU"}, "expect": {"about": "details", "condition_score": 8, "sealed": null, "has_box": null, "language": null}}
+{"text": "Mario Rabbids, Kingdom Battle, sempre per Nintendo Switch, 10 su 10.", "draft": {"title": "Mario Odyssey", "console": "NSW"}, "expect": {"about": "new", "console": "NSW", "condition_score": 10, "language": null, "sealed": null}}
+{"text": "Pokémon scarlato per Nintendo Switch in italiano, 10 su 10 di condizioni.", "expect": {"about": "new", "console": "NSW", "language": "ITA", "condition_score": 10, "sealed": null}}
+{"text": "Donkey Kong Bananza per Switch 2 in lingua giapponese, condizioni 6 su 10, completo.", "expect": {"about": "new", "title": "Donkey Kong Bananza", "console": "NSW2", "language": "JAP", "condition_score": 6, "has_box": true, "has_manual": true}}
+{"text": "Mario Odyssey per Switch in italiano, completo, 10 su 10.", "expect": {"about": "new", "title": "Mario Odyssey", "language": "ITA", "has_box": true, "has_manual": true, "sealed": null}}
+{"text": "completo di tutto", "draft": {"title": "Zelda Wind Waker", "console": "WIIU"}, "expect": {"about": "details", "command": "not_said", "has_box": true, "has_manual": true}}
+{"text": "È completo di tutto.", "draft": {"title": "Zelda Wind Waker", "console": "WIIU"}, "expect": {"about": "details", "command": "not_said", "has_box": true, "has_manual": true}}
+{"text": "Completo di tutto, condizioni 9 su 10.", "draft": {"title": "Zelda Wind Waker", "console": "WIIU"}, "expect": {"about": "details", "command": "not_said", "has_box": true, "has_manual": true, "condition_score": 9}}
+{"text": "Zelda Wind Waker per Wii U, completo di tutto", "expect": {"about": "new", "command": "not_said", "title": "Zelda Wind Waker", "has_box": true, "has_manual": true}}
+{"text": "ok, fatto", "draft": {"title": "Zelda Wind Waker", "console": "WIIU"}, "expect": {"about": "not_said", "command": "save"}}
+{"text": "ho tutto", "draft": {"title": "Zelda Wind Waker", "console": "WIIU"}, "expect": {"about": "details", "command": "not_said", "has_box": true, "has_manual": true}}

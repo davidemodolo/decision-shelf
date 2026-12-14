@@ -10,7 +10,7 @@
 | edition, condition_score, notes | variant, grade |
 | quantity, transcript, confidence, needs_review | … |
 
-The card columns are in the schema already; the card pipeline is not finished.
+The card columns are in the schema already; nothing fills them yet.
 
 `canonical_title` is the English catalogue name (`Pokemon Emerald Version`);
-the title keeps the words you actually said (`Smeraldo`, `Nera 2`, …).
+the title keeps the words you actually said (`Pokémon Smeraldo`, `professor Layton, il paese dei misteri`).

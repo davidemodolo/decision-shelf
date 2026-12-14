@@ -101,8 +101,7 @@
   .tg.yes{border-color:var(--ok);color:var(--ok);background:rgba(61,220,132,.08)}
   .tg.no{border-color:var(--bad);color:var(--bad);background:rgba(248,113,113,.07)}
   .tg.unk{border-style:dashed}
-  .alt{font-size:12px;color:var(--dim);margin-top:10px}
-  .alt b{color:var(--tx);font-weight:500}
+  .tg.assumed{border-style:dashed;opacity:.75}
   .dfoot{display:flex;gap:8px;align-items:center;margin-top:14px}
   .dfoot .muted{flex:1;font-size:12px}
   .btn{background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);padding:7px 13px;cursor:pointer}
@@ -110,13 +109,6 @@
   .btn.primary{background:var(--acc);border-color:var(--acc);color:#04201c;font-weight:650}
   .btn.ghost{border-color:transparent;color:var(--dim)}
   .btn.ghost:hover{color:var(--bad);border-color:transparent}
-
-  form.typed{display:flex;gap:8px;margin-top:14px}
-  form.typed input{flex:1;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r);padding:9px 11px;outline:none}
-  form.typed input:focus{border-color:var(--acc)}
-  .help{margin-top:14px;font-size:12.5px;color:var(--dim);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-  .help code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel-2);border:1px solid var(--line);
-             border-radius:var(--r);padding:1px 6px;color:var(--tx)}
 
   /* lists */
   .rows{display:flex;flex-direction:column}
@@ -153,10 +145,10 @@
     <span title="Speech recognition"><i class="led" id="asr-led"></i>ASR <b id="asr">…</b></span>
     <span title="Decision model"><i class="led" id="dec-led"></i>Model <b id="dec">…</b></span>
     <span title="Spoken language">Language <select id="lang" aria-label="Spoken language"></select></span>
+    <span title="What a new game is assumed to have until you say otherwise">If not said <select id="packaging" aria-label="Assumed packaging"></select></span>
   </div>
   <div class="stats">
     <div><b id="st-games">0</b> games</div>
-    <div><b id="st-cards">0</b> cards</div>
     <div><b id="st-review">0</b> to review</div>
   </div>
 </header>
@@ -177,13 +169,7 @@
       </div>
       <div id="transcript"><span class="ph">The transcript appears here as you speak.</span></div>
 
-      <div id="draft" class="draft empty">No draft open. Start talking about a game or a card.</div>
-
-      <form class="typed" id="textform">
-        <input id="textinput" autocomplete="off" placeholder="Or type…">
-        <button class="btn" type="submit">Send</button>
-      </form>
-      <div class="help">Voice commands: <span id="voice-hints"></span></div>
+      <div id="draft" class="draft empty">No draft open. Start talking about a game.</div>
     </section>
   </div>
 
@@ -200,8 +186,7 @@
       <div class="tools">
         <input id="search" placeholder="Search title, console…">
         <div class="seg" id="filter">
-          <button data-f="all" class="on">All</button><button data-f="game">Games</button>
-          <button data-f="card">Cards</button><button data-f="review">To review</button>
+          <button data-f="all" class="on">All</button><button data-f="review">To review</button>
         </div>
       </div>
       <div id="library" class="rows"></div>
@@ -230,8 +215,8 @@ let LIB = [];
 let filter = 'all';
 const session = new Map();   // id -> item (saved during this page session)
 
-const SRC = { rule: 'voice', numeric: 'voice', spoken: 'voice', user: 'you', catalog: 'catalog' };
-const srcLabel = s => !s ? '' : (SRC[s] || (s.startsWith('pplx') || s === 'fake' ? 'model' : s));
+const SRC = { voice: 'voice', user: 'you', catalog: 'catalog', assumed: 'assumed' };
+const srcLabel = s => SRC[s] || '';
 const confCls = (it, k) => {
   if (!(k in (it.confidence || {}))) return 'unk';
   const c = it.confidence[k];
@@ -239,7 +224,7 @@ const confCls = (it, k) => {
 };
 
 // ── draft card ─────────────────────────────────────────────────────
-let draftUid = null, draftKind = null, draftData = null;
+let draftUid = null, draftData = null;
 
 function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
 function edit(changes) { send({ type: 'edit', changes }); }
@@ -287,32 +272,22 @@ function buildDraft(it) {
     el('span', { class: 'badge kind' }));
   host.append(head, el('div', { class: 'banner' }));
   const grid = el('div', { class: 'grid' });
-  grid.append(fieldEl('title', 'title'), fieldEl('brand', 'series / brand'));
-  if (it.kind === 'game') {
-    grid.append(
-      fieldEl('console', 'console', { select: 'console' }),
-      fieldEl('language', 'language / region', { select: 'language' }),
-      fieldEl('edition', 'edition', { select: 'edition' }),
-      fieldEl('condition_score', 'condition /10', { number: true }),
-      fieldEl('quantity', 'copies', { number: true }),
-      fieldEl('notes', 'notes', { wide: true }));
-  } else {
-    grid.append(
-      fieldEl('set_name', 'set / expansion'), fieldEl('card_number', 'number'),
-      fieldEl('variant', 'variant'), fieldEl('grade', 'grade'),
-      fieldEl('language', 'language', { select: 'language' }), fieldEl('notes', 'condition / notes'));
-  }
+  grid.append(
+    fieldEl('title', 'title', { wide: true }),
+    fieldEl('console', 'console', { select: 'console' }),
+    fieldEl('language', 'language / region', { select: 'language' }),
+    fieldEl('edition', 'edition', { select: 'edition' }),
+    fieldEl('condition_score', 'condition /10', { number: true }),
+    fieldEl('quantity', 'copies', { number: true }),
+    fieldEl('notes', 'notes', { wide: true }));
   host.append(grid);
-  if (it.kind === 'game') {
-    const tg = el('div', { class: 'tgs' });
-    for (const [k, label] of TOGGLES) {
-      const b = el('div', { class: 'tg', dataset: { k } }, el('i'), label);
-      b.addEventListener('click', () => edit({ [k]: !(draftData && draftData[k]) }));
-      tg.append(b);
-    }
-    host.append(tg);
+  const tg = el('div', { class: 'tgs' });
+  for (const [k, label] of TOGGLES) {
+    const b = el('div', { class: 'tg', dataset: { k } }, el('i'), label);
+    b.addEventListener('click', () => edit({ [k]: !(draftData && draftData[k]) }));
+    tg.append(b);
   }
-  host.append(el('div', { class: 'alt' }));
+  host.append(tg);
   host.append(el('div', { class: 'dfoot' },
     el('span', { class: 'muted' }),
     el('button', { class: 'btn ghost', type: 'button', onclick: () => send({ type: 'discard' }) }, 'Discard'),
@@ -335,7 +310,7 @@ function updateDraft(it, live, willSave, reopenedId) {
   if (it.console && META.consoles[it.console]) sub.push(META.consoles[it.console]);
   host.querySelector('.dtitle .sub').textContent = sub.join(' · ');
   const badge = host.querySelector('.badge');
-  badge.textContent = reopenedId ? `editing #${reopenedId}` : (it.kind === 'card' ? 'card' : 'game');
+  badge.textContent = reopenedId ? `editing #${reopenedId}` : 'game';
   badge.classList.toggle('reopen', !!reopenedId);
 
   const banner = host.querySelector('.banner');
@@ -360,15 +335,13 @@ function updateDraft(it, live, willSave, reopenedId) {
   for (const b of host.querySelectorAll('.tg')) {
     const k = b.dataset.k, known = k in (it.confidence || {}) || (k === 'has_game');
     const on = !!it[k];
-    b.className = 'tg ' + (!known ? 'unk' : on ? 'yes' : 'no');
+    const assumed = (it.source || {})[k] === 'assumed';
+    b.className = 'tg ' + (!known ? 'unk' : on ? 'yes' : 'no') + (assumed ? ' assumed' : '');
+    b.title = assumed ? 'assumed until you say otherwise' : '';
     b.querySelector('i').textContent = !known ? '?' : on ? '✓' : '✕';
     if (known && (prev[k] !== it[k] || !(k in (prev.confidence || {}))) && prev.uid === it.uid) flash(b);
   }
-  const alts = it.alternatives && (it.alternatives.canonical_title || it.alternatives.title);
-  host.querySelector('.alt').innerHTML = '';
-  if (alts && alts.length) host.querySelector('.alt').append('in the catalog: ', el('b', {}, alts.slice(0, 3).join(' · ')));
-  const unknown = (it.unknown || []).map(u => ({ title: 'title', console: 'console', language: 'language', has_box: 'box',
-    has_manual: 'manual', condition_score: 'condition', set_name: 'set', card_number: 'number', variant: 'variant', grade: 'grade' }[u] || u));
+  const unknown = (it.unknown || []).map(u => ({ has_box: 'box', has_manual: 'manual', condition_score: 'condition' }[u] || u));
   host.querySelector('.dfoot .muted').textContent = live ? 'preview while you speak…'
     : unknown.length ? 'Not said yet: ' + unknown.join(', ') : 'All clear.';
   draftData = { ...it, uid: it.uid };
@@ -380,13 +353,13 @@ function renderDraft(m) {
     if (m.final) {
       draftUid = null; draftData = null;
       const host = $('#draft'); host.className = 'draft empty';
-      host.textContent = 'No draft open. Start talking about a game or a card.';
+      host.textContent = 'No draft open. Start talking about a game.';
     }
     return;
   }
   it.uid = m.uid;
-  if (m.uid !== draftUid || it.kind !== draftKind) {
-    buildDraft(it); draftUid = m.uid; draftKind = it.kind; draftData = null;
+  if (m.uid !== draftUid) {
+    buildDraft(it); draftUid = m.uid; draftData = null;
   }
   updateDraft(it, !m.final, m.will_save, m.reopened_id);
 }
@@ -397,19 +370,14 @@ function itemLabel(it) {
   return name;
 }
 function packPills(it) {
-  const p = [];
-  if (it.kind === 'game') {
-    if (it.sealed) p.push('sealed');
-    else if (it.has_box && it.has_manual) p.push('complete');
-    else if (it.has_box) p.push('boxed');
-    else p.push('loose');
-  } else if (it.grade) p.push(it.grade);
-  return p;
+  if (it.sealed) return ['sealed'];
+  if (it.has_box && it.has_manual) return ['complete'];
+  return [it.has_box ? 'boxed' : 'loose'];
 }
 
 function rowEl(id, it, isNew) {
   const row = el('div', { class: 'row' + (isNew ? ' new' : '') });
-  row.append(el('span', { class: 'pill' }, it.kind === 'card' ? 'card' : (it.console || '—')));
+  row.append(el('span', { class: 'pill' }, it.console || '—'));
   const nm = el('span', { class: 'nm', title: 'Reopen in draft', onclick: () => send({ type: 'reopen', id }) },
     itemLabel(it), el('small', {}, packPills(it).join(' · ')));
   row.append(nm);
@@ -431,8 +399,6 @@ function renderLibrary() {
   const q = $('#search').value.trim().toLowerCase();
   const host = $('#library'); host.innerHTML = '';
   const rows = LIB.filter(it => {
-    if (filter === 'game' && it.kind !== 'game') return false;
-    if (filter === 'card' && it.kind !== 'card') return false;
     if (filter === 'review' && !it.needs_review) return false;
     if (!q) return true;
     const label = (META.consoles[it.console] || '');
@@ -454,16 +420,16 @@ async function refresh() {
   META = s.meta || META;
   setStatus(s.status.asr, s.status.decider);
   $('#st-games').textContent = s.stats.games || 0;
-  $('#st-cards').textContent = s.stats.cards || 0;
   $('#st-review').textContent = s.stats.review || 0;
   LIB = s.items || [];
   renderLibrary();
+  if (/loading/.test(s.status.asr + s.status.decider)) setTimeout(refresh, 3000);
 }
 
 function setStatus(asr, dec) {
   $('#asr').textContent = asr; $('#dec').textContent = dec;
   $('#asr-led').className = 'led ' + (/unavailable/.test(asr) ? '' : 'on');
-  $('#dec-led').className = 'led ' + (dec === 'off' ? '' : /loading/.test(dec) ? 'wait' : 'on');
+  $('#dec-led').className = 'led ' + (/^error/.test(dec) ? '' : /loading/.test(dec) ? 'wait' : 'on');
 }
 
 let toastTimer;
@@ -476,37 +442,42 @@ function toast(msg, action, fn) {
 }
 
 // ── websocket ──────────────────────────────────────────────────────
-const LANGUAGE_KEY = 'spokenLanguage';
-let ws, languages = [], defaultLanguage = null, spokenLanguage = localStorage.getItem(LANGUAGE_KEY);
+// Session settings: chosen in the header, kept in the browser, sent when the WebSocket opens.
+const SETTINGS = {
+  language: { select: '#lang', key: 'spokenLanguage', url: '/api/languages', list: 'languages', error: 'unknown_language' },
+  packaging: { select: '#packaging', key: 'assumedPackaging', url: '/api/packaging', list: 'options', error: 'unknown_packaging' },
+};
+let ws;
+for (const s of Object.values(SETTINGS)) Object.assign(s, { options: [], fallback: null, value: localStorage.getItem(s.key) });
 
-function showLanguage(code) {
-  const lang = languages.find(l => l.code === code);
-  if (!lang) return;
-  spokenLanguage = code;
-  $('#lang').value = code;
-  $('#textinput').placeholder = `Or type: «${lang.example_sentence}»`;
-  $('#voice-hints').replaceChildren(...lang.voice_hints.map(h => el('code', {}, h)));
+function showSetting(name, code) {
+  const s = SETTINGS[name];
+  if (!s.options.some(o => o.code === code)) return;
+  s.value = code;
+  $(s.select).value = code;
 }
 
-async function loadLanguages() {
-  const body = await (await fetch('/api/languages')).json();
-  languages = body.languages;
-  defaultLanguage = body.default;
-  $('#lang').replaceChildren(...languages.map(l => el('option', { value: l.code }, l.name)));
-  showLanguage(languages.some(l => l.code === spokenLanguage) ? spokenLanguage : defaultLanguage);
+async function loadSettings() {
+  for (const [name, s] of Object.entries(SETTINGS)) {
+    const body = await (await fetch(s.url)).json();
+    s.options = body[s.list];
+    s.fallback = body.default;
+    $(s.select).replaceChildren(...s.options.map(o => el('option', { value: o.code }, o.name)));
+    showSetting(name, s.options.some(o => o.code === s.value) ? s.value : s.fallback);
+    $(s.select).addEventListener('change', e => {
+      if (listening) stopMic();
+      localStorage.setItem(s.key, e.target.value);
+      showSetting(name, e.target.value);
+      ws.close();
+    });
+  }
 }
-
-$('#lang').addEventListener('change', e => {
-  if (listening) stopMic();
-  localStorage.setItem(LANGUAGE_KEY, e.target.value);
-  showLanguage(e.target.value);
-  ws.close();
-});
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const query = spokenLanguage ? `?language=${encodeURIComponent(spokenLanguage)}` : '';
-  ws = new WebSocket(`${proto}://${location.host}/ws${query}`);
+  const query = new URLSearchParams();
+  for (const [name, s] of Object.entries(SETTINGS)) if (s.value) query.set(name, s.value);
+  ws = new WebSocket(`${proto}://${location.host}/ws?${query}`);
   ws.binaryType = 'arraybuffer';
   ws.onmessage = ev => handle(JSON.parse(ev.data));
   ws.onclose = () => setTimeout(connect, 1200);
@@ -515,7 +486,7 @@ function connect() {
 function handle(m) {
   const tr = $('#transcript');
   switch (m.type) {
-    case 'hello': showLanguage(m.language); setStatus(m.asr, m.decider); break;
+    case 'hello': showSetting('language', m.language); showSetting('packaging', m.packaging); setStatus(m.asr, m.decider); break;
     case 'speech_start': $('#mic').classList.add('speaking'); $('#state').textContent = 'Listening to you…'; break;
     case 'speech_end': $('#mic').classList.remove('speaking'); $('#state').textContent = listening ? 'Listening' : 'Press and speak'; break;
     case 'draft':
@@ -532,7 +503,9 @@ function handle(m) {
     case 'discarded': toast(m.reason === 'missing_title' ? 'Draft has no title: not saved' : 'Draft discarded'); break;
     case 'timing': $('#lat').textContent = `ASR ${Math.round(m.asr_ms)} ms · decision ${Math.round(m.decide_ms)} ms`; break;
     case 'error':
-      if (m.code === 'unknown_language') { localStorage.removeItem(LANGUAGE_KEY); showLanguage(defaultLanguage); }
+      for (const [name, s] of Object.entries(SETTINGS)) {
+        if (m.code === s.error) { localStorage.removeItem(s.key); s.value = null; showSetting(name, s.fallback); }
+      }
       toast('Error: ' + m.message);
       break;
   }
@@ -624,14 +597,6 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); $('#mic').click();
 });
 
-$('#textform').addEventListener('submit', e => {
-  e.preventDefault();
-  const v = $('#textinput').value.trim();
-  if (!v) return;
-  send({ type: 'text', text: v });
-  $('#textinput').value = '';
-});
-
 $('#search').addEventListener('input', renderLibrary);
 for (const b of document.querySelectorAll('#filter button')) {
   b.addEventListener('click', () => {
@@ -640,7 +605,6 @@ for (const b of document.querySelectorAll('#filter button')) {
     renderLibrary();
   });
 }
-
 
 $('#exportbtn').addEventListener('click', async () => {
   const r = await fetch('/api/export.csv');
@@ -652,7 +616,7 @@ $('#exportbtn').addEventListener('click', async () => {
 const meter = $('#vumeter');
 for (let i = 0; i < 22; i++) meter.append(el('i'));
 
-refresh().then(loadLanguages).finally(connect);
+refresh().then(loadSettings).finally(connect);
 </script>
 </body>
 </html>

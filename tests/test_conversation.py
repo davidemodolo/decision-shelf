@@ -1,231 +1,178 @@
-"""Hands-free session: the draft must survive pauses and split on new titles."""
+"""The running draft: what each understood sentence does to it and to the saved items."""
 
 from __future__ import annotations
 
-from collection.conversation import Conversation, MemoryStore, match_command
+from collection.conversation import Conversation, MemoryStore
+
+from fake_model import ScriptedModel
+
+SCRIPT = {
+    "Dark Souls per Xbox 360": {"about": "new", "title": "Dark Souls", "console": "X360"},
+    "completo": {"about": "details", "has_box": "yes", "has_manual": "yes"},
+    "anzi per PS3": {"about": "details", "console": "PS3"},
+    "Spyro per PlayStation": {"about": "new", "title": "Spyro", "console": "PS1"},
+    "ce l'ho anche per PS4": {"about": "copy", "console": "PS4"},
+    "Tekken 3 per PlayStation, salva": {"about": "new", "title": "Tekken 3", "console": "PS1", "command": "save"},
+    "per GameCube": {"about": "details", "console": "GC"},
+    "senza manuale": {"about": "details", "has_manual": "no"},
+    "salva": {"command": "save"},
+    "scarta": {"command": "discard"},
+    "annulla l'ultimo": {"command": "undo"},
+    "riapri l'ultimo": {"command": "reopen"},
+    "Sottotitoli a cura di QTSS": {},
+}
 
 
-def run(*utterances, backend=None):
-    store = MemoryStore()
+def conversation(**script):
     events: list[dict] = []
-    conv = Conversation(store=store, backend=backend, on_event=events.append)
-    for u in utterances:
-        conv.hear(u)
+    store = MemoryStore()
+    conv = Conversation(backend=ScriptedModel({**SCRIPT, **script}), store=store, on_event=events.append)
     return conv, store, events
 
 
-def saved(store):
-    return list(store.items.values())
+def saved_titles(store):
+    return [item.title for item in store.items.values()]
 
 
-def test_details_after_a_pause_go_to_the_same_draft():
-    conv, store, _ = run(
-        "Ho una copia di Dark Souls 1 per Xbox 360",
-        "con la scatola",
-        "ma mancano le istruzioni",
-        "è un po' graffiato, direi un 7",
-    )
-    assert not store.items
-    d = conv.draft
-    assert d.title == "Dark Souls 1" and d.console == "X360"
-    assert d.has_box is True and d.has_manual is False
-    assert d.condition_score == 7 and "Graffi" in d.notes
+def test_details_build_up_one_draft():
+    conv, store, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("completo")
+    assert (conv.draft.title, conv.draft.console, conv.draft.has_box, conv.draft.has_manual) == \
+        ("Dark Souls", "X360", True, True)
+    assert store.items == {}
 
 
-def test_new_title_saves_the_previous_one():
-    conv, store, events = run(
-        "Dark Souls per Xbox 360 con scatola",
-        "Pokémon Smeraldo completo, 8 su 10",
-    )
-    [first] = saved(store)
-    assert first.title == "Dark Souls" and first.has_box
-    assert conv.draft.title == "Smeraldo"
-    assert any(e["type"] == "saved" and e["reason"] == "new_item" for e in events)
-
-
-def test_correction_replaces_the_title_instead_of_splitting():
-    conv, store, _ = run("Pokémon Smeraldo completo", "anzi, è Pokémon Rubino")
-    assert not store.items
-    assert conv.draft.title == "Rubino" and conv.draft.has_box
-
-
-def test_console_correction_without_title_stays_on_the_draft():
-    conv, store, _ = run("Final Fantasy sette per Playstation 1", "no aspetta, è per PS3")
-    assert not store.items
+def test_a_later_sentence_corrects_an_earlier_one():
+    conv, _, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("anzi per PS3")
     assert conv.draft.console == "PS3"
 
 
-def test_second_copy_on_another_console_is_a_new_item_with_the_same_title():
-    conv, store, _ = run(
-        "Pokémon Rubino per Game Boy Advance completo",
-        "ce l'ho anche in giapponese senza scatola",
-    )
-    [first] = saved(store)
-    assert first.has_box
-    assert conv.draft.title == "Rubino" and conv.draft.language == "JAP"
-    assert conv.draft.has_box is False
+def test_a_new_game_saves_the_previous_one():
+    conv, store, events = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("Spyro per PlayStation")
+    assert saved_titles(store) == ["Dark Souls"]
+    assert conv.draft.title == "Spyro"
+    assert [e["reason"] for e in events if e["type"] == "saved"] == ["new_item"]
+
+
+def test_another_copy_keeps_the_title_and_takes_the_new_platform():
+    conv, store, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("ce l'ho anche per PS4")
+    assert saved_titles(store) == ["Dark Souls"]
+    assert (conv.draft.title, conv.draft.console) == ("Dark Souls", "PS4")
+
+
+def test_a_command_at_the_end_of_a_description_applies_after_it():
+    conv, store, _ = conversation()
+    conv.hear("Tekken 3 per PlayStation, salva")
+    assert [(i.title, i.console) for i in store.items.values()] == [("Tekken 3", "PS1")]
+    assert conv.draft is None
 
 
 def test_voice_commands():
-    conv, store, _ = run("Metroid Dread per Switch sigillato", "salva")
-    assert [i.title for i in saved(store)] == ["Dread"] and conv.draft is None
-
-    conv, store, _ = run("Metroid Dread per Switch", "scarta")
-    assert not store.items and conv.draft is None
-
-    conv, store, _ = run("Metroid Dread per Switch", "Zelda per Wii", "salva", "annulla l'ultimo")
-    assert [i.title for i in saved(store)] == ["Dread"]
-
-
-def test_trailing_save_command():
-    conv, store, _ = run("Metroid Dread per Switch senza manuale, salva")
-    [item] = saved(store)
-    assert item.has_manual is False and conv.draft is None
-
-
-def test_commands_need_short_utterances():
-    assert match_command("salva") == "save"
-    assert match_command("ok salvalo") == "save"
-    assert match_command("annulla l'ultimo") == "undo"
-    assert match_command("prossimo") == "next"
-    assert match_command("Salva il mondo per Xbox 360 con la scatola") is None
-
-
-def test_flush_saves_and_drafts_without_title_are_dropped():
-    conv, store, events = run("per Xbox 360 con scatola")
-    conv.flush()
-    assert not store.items
-    assert any(e["type"] == "discarded" for e in events)
-
-    conv, store, _ = run("Halo per Xbox")
-    conv.flush()
-    assert [i.title for i in saved(store)] == ["Halo"]
-
-
-def test_late_title_fills_an_untitled_draft():
-    conv, store, _ = run("per Xbox 360 con scatola", "è Dark Souls")
-    assert not store.items
-    assert conv.draft.title == "Dark Souls" and conv.draft.has_box
-
-
-def test_ambiguous_title_asks_the_model():
-    class Fake:
-        name = "fake"
-        asked = 0
-
-        def decide(self, state, questions):
-            if "new_item" in questions:
-                Fake.asked += 1
-                return {"new_item": {"type": "noul", "noul": 0.1}}
-            return {}
-
-    conv, store, _ = run("Super Mario Galaxy per Wii", "Super Mario Galaxy 2", backend=Fake())
-    # numbers differ -> clearly a different game, no model needed
-    assert len(store.items) == 1 and Fake.asked == 0
-
-    conv, store, _ = run("Super Mario Galaxy per Wii", "Mario Galaxy Wii edizione", backend=Fake())
-    assert not store.items
-
-
-def test_preview_does_not_change_state():
-    conv, store, events = run("Dark Souls per Xbox 360")
-    conv.hear("Metroid Dread per Swi", final=False)
-    assert conv.draft.title == "Dark Souls" and not store.items
-    preview = events[-1]
-    assert preview["final"] is False and preview["will_save"]
-
-
-def test_user_edits_win_over_later_inferences():
-    conv, _, _ = run("Dark Souls per Xbox 360")
-    conv.edit({"language": "ITA"})
-    conv.hear("con scatola")
-    assert conv.draft.language == "ITA" and conv.draft.has_box
-
-
-def test_one_final_with_several_sentences_splits_details_correctly():
-    from collection.conversation import Conversation
-    c = Conversation()
-    c.hear("Ho una copia di Dark Souls per Xbox 360 con la scatola. Ma...")
-    c.hear("Ma mancano le istruzioni. La scatola è un po' rovinata. "
-           "Poi lo Pokémon Smeraldo per Game Boy Advance è completo.")
-    c.hear("Direi 8 su 10. Il prossimo è Mario Kart World per Switch 2.")
-    c.hear("Sigilato.")
-    c.flush()
-    items = list(c.store.items.values())
-    assert [i.console for i in items] == ["X360", "GBA", "NSW2"]
-    dark, smeraldo, mario = items
-    assert dark.has_manual is False and dark.notes == "Box slightly ruined"
-    assert smeraldo.condition_score == 8 and smeraldo.notes == ""
-    assert mario.sealed is True and mario.condition_score is None
-
-
-def test_lone_capitalised_word_is_not_a_new_game():
-    from collection.conversation import Conversation
-    c = Conversation()
-    c.hear("Metroid Dread per Switch")
-    c.hear("Bellissimo.")
-    c.flush()
-    assert len(c.store.items) == 1
-
-
-def test_abbreviation_does_not_split_title():
-    from collection.extract import split_segments
-    assert split_segments("Super Mario Bros. 3 per NES. Poi ho Zelda.") == [
-        "Super Mario Bros. 3 per NES", "Poi ho Zelda"]
-
-
-# ── regressions from the logic review (2026-12-07) ───────────────────
-
-
-class _PushyModel:
-    """A model that is very sure about the wrong console."""
-    name = "pplx:test"
-
-    def decide(self, state, questions):
-        out = {}
-        if "console" in questions:
-            out["console"] = {"type": "choice", "choice": "PS3", "confidence": 0.99}
-        if "new_item" in questions:
-            out["new_item"] = {"type": "noul", "noul": 0.1}
-        return out
-
-
-def test_model_never_overrides_a_spoken_console():
-    conv, _, _ = run("Dark Souls per Xbox 360", "Dark Souls, quello con la mappa", backend=_PushyModel())
-    assert conv.draft.console == "X360"
-
-
-def test_same_title_on_another_console_is_another_copy():
-    conv, store, _ = run("Dark Souls per Xbox 360 con scatola", "Dark Souls per PS3 senza manuale")
-    [first] = saved(store)
-    assert first.console == "X360" and first.has_manual is False and "has_manual" not in first.decisions
-    assert conv.draft.console == "PS3" and conv.draft.has_manual is False
-
-
-def test_second_copy_keeps_the_console():
-    conv, store, _ = run("Pokémon Rubino per Game Boy Advance", "Ce l'ho anche in giapponese, senza scatola")
-    assert conv.draft.console == "GBA" and conv.draft.language == "JAP"
-
-
-def test_correction_keeps_the_brand():
-    conv, _, _ = run("Poi ho Pokémon Smeraldo, è completo", "Anzi, è Rubino.")
-    assert conv.draft.display_name == "Pokémon Rubino"
-    assert conv.draft.canonical_title == "Pokemon Ruby Version"
-
-
-def test_undo_deletes_the_last_saved_item_not_the_draft():
-    conv, store, _ = run("Halo per Xbox", "Zelda per Wii", "Metroid per GameCube", "annulla l'ultimo")
-    assert [i.title for i in saved(store)] == ["Halo"]
-    assert conv.draft.title == "Metroid"
-
-
-def test_undo_skips_items_already_deleted_from_the_ui():
-    conv, store, _ = run("Halo per Xbox", "Zelda per Wii", "Metroid per GameCube")
-    store.delete(2)  # the toast's "Annulla" deletes by id
+    conv, store, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("salva")
+    assert saved_titles(store) == ["Dark Souls"] and conv.draft is None
+    conv.hear("riapri l'ultimo")
+    assert conv.draft.title == "Dark Souls" and conv.draft_id is not None
     conv.hear("annulla l'ultimo")
-    assert not store.items
+    assert store.items == {} and conv.draft is None
+    conv.hear("Spyro per PlayStation")
+    conv.hear("scarta")
+    assert store.items == {} and conv.draft is None
 
 
-def test_lone_brand_is_the_title():
-    conv, _, _ = run("Metroid per GameCube")
-    assert conv.draft.display_name == "Metroid"
+def test_a_reopened_item_is_updated_not_duplicated():
+    conv, store, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("salva")
+    conv.hear("riapri l'ultimo")
+    conv.hear("completo")
+    conv.hear("salva")
+    [item] = store.items.values()
+    assert item.has_box and item.has_manual
+
+
+def test_noise_changes_nothing():
+    conv, store, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("Sottotitoli a cura di QTSS")
+    assert conv.draft.title == "Dark Souls" and conv.draft.transcript == "Dark Souls per Xbox 360"
+    assert store.items == {}
+
+
+def test_what_you_edit_is_never_overwritten_by_voice():
+    conv, _, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.edit({"console": "PS3"})
+    conv.hear("per GameCube")
+    assert conv.draft.console == "PS3"
+
+
+def test_a_draft_without_title_is_not_saved():
+    conv, store, events = conversation()
+    conv.hear("completo")
+    conv.hear("salva")
+    assert store.items == {}
+    assert [e["reason"] for e in events if e["type"] == "discarded"] == ["missing_title"]
+
+
+def test_partial_transcripts_preview_without_changing_or_saving_anything():
+    conv, store, events = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("Spyro per PlayStation", final=False)
+    assert conv.draft.title == "Dark Souls" and store.items == {}
+    preview = events[-1]
+    assert preview["final"] is False and preview["draft"]["title"] == "Spyro"
+    assert [i["title"] for i in preview["will_save"]] == ["Dark Souls"]
+
+
+def test_partial_commands_are_not_executed():
+    conv, store, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("salva", final=False)
+    assert conv.draft is not None and store.items == {}
+
+
+def test_a_reopened_item_can_still_be_corrected_by_voice(tmp_path, monkeypatch):
+    """Saved values come back as spoken ones, not as edits, so the voice can still change them."""
+    from collection.conversation import DbStore
+
+    monkeypatch.setattr("collection.db.DB_PATH", tmp_path / "collection.db")
+    conv = Conversation(backend=ScriptedModel(SCRIPT), store=DbStore())
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("salva")
+    conv.hear("riapri l'ultimo")
+    conv.hear("anzi per PS3")
+    assert conv.draft.console == "PS3"
+
+
+def test_box_and_manual_are_assumed_until_said_otherwise():
+    conv, _, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    assert (conv.draft.has_box, conv.draft.has_manual) == (True, True)
+    assert conv.draft.decisions["has_box"].source == "assumed"
+    conv.hear("senza manuale")
+    assert (conv.draft.has_box, conv.draft.has_manual) == (True, False)
+
+
+def test_another_copy_starts_from_the_assumption_too():
+    conv, _, _ = conversation()
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("senza manuale")
+    conv.hear("ce l'ho anche per PS4")
+    assert conv.draft.has_manual is True
+
+
+def test_what_is_assumed_can_be_configured():
+    for packaging, expected in (("box", (True, None)), ("none", (None, None))):
+        conv = Conversation(backend=ScriptedModel(SCRIPT), assumed_packaging=packaging)
+        conv.hear("Dark Souls per Xbox 360")
+        said = tuple(getattr(conv.draft, f) if f in conv.draft.decisions else None for f in ("has_box", "has_manual"))
+        assert said == expected

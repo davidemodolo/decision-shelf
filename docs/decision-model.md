@@ -1,49 +1,62 @@
 # Decision model
 
-The router auto-detects the checkpoint: **if `models/pplx-decider-flash-v1.3/`
-exists, `./run.sh` loads it at startup** and the header badge shows
-`pplx:pplx-decider-flash-v1.3:isolated`. Otherwise it runs rules-only.
+The app needs `pplx-decider-flash-v1.3` on an NVIDIA GPU: there is no mode
+without it. If it cannot load, the header badge shows the error (for example
+`error: model not found in …`) instead of hiding it.
 
-To set it up on a machine (`.env` is read automatically, see `.env.example`):
+## Setup
 
 ```bash
-.venv/bin/python -c "from huggingface_hub import snapshot_download as d; d('perplexity-ai/pplx-decider-flash-v1.3', local_dir='models/pplx-decider-flash-v1.3')"
+.venv/bin/python -m collection download-model
 uv pip install --python .venv/bin/python --no-deps ./models/pplx-decider-flash-v1.3/source
 ```
 
-Env switches (`.env` or shell):
+`download-model` fetches the checkpoint at a **pinned revision**
+(`MODEL_REVISION` in `collection/decider.py`). Later revisions on Hugging Face
+ship a `tokenizer.json` that the Locate adapter was not trained on, and the
+adapter refuses to load on them. Its dependencies (`torchvision`, `pillow`) are
+in `requirements.txt`, because the package is installed with `--no-deps`.
 
 | var | default | meaning |
 |---|---|---|
-| `COLLECTION_DECIDER` | auto | `local` / `off` / `http://127.0.0.1:8780` |
-| `COLLECTION_DECIDER_MODE` | `isolated` | all questions in one pass (fast); `separate` = one pass per question |
-| `COLLECTION_ASR_MODEL` | `large-v3-turbo` | any faster-whisper model |
-| `COLLECTION_ASR_DEVICE` | auto | `cuda` / `cpu` |
+| `COLLECTION_DECIDER_MODEL` | `models/pplx-decider-flash-v1.3` | checkpoint folder |
+| `COLLECTION_DECIDER_DEVICE` | `cuda` | torch device |
+| `COLLECTION_DECIDER_MODE` | `isolated` | `isolated` reads the sentence once for all questions; `separate` is ~2.5x slower here |
 
-Measured on an RTX 3090, BF16): **35–150 ms** per decision pass (35 ms for the
-yes/no "new object?" question, ~150 ms for the 80-way console choice), ~11 GB
-VRAM total with Whisper.
+## What it is asked
 
-`flash-linear-attention` (in `requirements.txt`) gives the linear-attention
-layers Triton kernels instead of the reference PyTorch path: ~30% faster
-decisions. The first run compiles the kernels (~30 s, once); they are cached
-in `~/.triton/cache` and the server's background warm-up absorbs the rest.
-`causal-conv1d` is not installed: it needs an `nvcc` matching torch's CUDA
-(13.2; the system has 12.4), so the PyTorch fallback warning is expected.
+All questions live in `collection/understand.py`:
 
-Standalone server, if you prefer the process split:
+* **Locate** (verbatim spans): the title, and defects for the notes.
+* **Choice**: platform (all ~80, in one question), language or region, box,
+  manual, extras, sealed, edition, condition score, copies. Each has a
+  `not_said` option, and descriptions carry definitions ("a complete copy has
+  box and manual"), not word lists.
+* **Intent**: what the sentence is about, and which command it gives.
+* **Catalogue**: which of 8 retrieved games is the one you named (`titles.py`).
+
+## Measuring it
 
 ```bash
-.venv/bin/python -m collection.decider_server --port 8780
-COLLECTION_DECIDER=http://127.0.0.1:8780 .venv/bin/python -m collection serve
+.venv/bin/python -m collection parse "Ho trovato il professor Layton, il paese dei misteri, in italiano, completo"
+.venv/bin/python -m collection eval     # tests/eval/sentences.jsonl
 ```
 
-Note that stock `llama-server` does **not** speak this checkpoint's protocol
-(`joint-chunked-readout-v1`, protocol v4); the GGUF build needs a custom
-runtime, so the Python package is the pragmatic path.
+`eval` scores the model on labelled sentences and prints every miss. On an RTX
+3090: 160 of 162 checks right on the 46 sentences in the set (7 of them real
+dictation), median 580 ms per sentence. Add the sentences you actually say to the set: it is how a change to
+a question is judged.
 
-One design consequence worth knowing: packaging questions (`box`, `manual`,
-`extras`, `sealed`) are only asked to the model when the sentence actually
-mentions them (`CUES` in `decider.py`). Without a cue the model answers the
-*prior*: given a bare "Metroid Dread per Switch" it confidently invented
-`sealed: true`. With no evidence the field stays unknown and the UI marks it.
+Measured costs per call: the platform question alone ~150 ms (82 options), the
+other fields ~30 ms each, the two intent questions ~65 ms. The two requests are
+sent one after the other, not batched: batching pads the short one to the long
+one and costs ~200 ms more. The `fast=True` path of the package was only ~25%
+faster here and disables Locate, so it is not used.
+
+Notes:
+
+* Stock `llama-server` cannot run this checkpoint (custom protocol); the Python
+  package is the way to run it.
+* `causal-conv1d` is not installed (it needs an `nvcc` matching torch's CUDA),
+  so the PyTorch fallback warning is expected. `flash-linear-attention` gives
+  ~30% faster decisions; the first run compiles its kernels (~30 s, cached).
