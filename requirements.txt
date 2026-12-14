@@ -1,0 +1,24 @@
+# app
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pydantic>=2.7
+
+# speech
+faster-whisper>=1.0
+silero-vad>=5.1
+onnxruntime>=1.18
+torch>=2.2
+numpy>=1.26
+
+# decision model (pplx-decider is installed with --no-deps, so its imports are listed here)
+torchvision>=0.17
+pillow>=10
+
+# nlu
+rapidfuzz>=3.9
+
+# cli
+rich>=13.7
+
+# decision model speed-up (Triton kernels; optional, ~30% faster decisions)
+flash-linear-attention>=0.6
