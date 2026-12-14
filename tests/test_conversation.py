@@ -138,3 +138,15 @@ def test_partial_commands_are_not_executed():
     conv.hear("salva", final=False)
     assert conv.draft is not None and store.items == {}
 
+def test_a_reopened_item_can_still_be_corrected_by_voice(tmp_path, monkeypatch):
+    """Saved values come back as spoken ones, not as edits, so the voice can still change them."""
+    from collection.conversation import DbStore
+
+    monkeypatch.setattr("collection.db.DB_PATH", tmp_path / "collection.db")
+    conv = Conversation(backend=ScriptedModel(SCRIPT), store=DbStore())
+    conv.hear("Dark Souls per Xbox 360")
+    conv.hear("salva")
+    conv.hear("riapri l'ultimo")
+    conv.hear("anzi per PS3")
+    assert conv.draft.console == "PS3"
+

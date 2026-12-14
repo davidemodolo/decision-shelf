@@ -125,16 +125,17 @@ def row_to_item(row: dict[str, Any]) -> Item:
         setattr(item, name, bool(row.get(name)))
     item.condition_score = row.get("condition_score")
     item.quantity = row.get("quantity") or 1
+    # Saved values come back as spoken ones, so the voice can still correct a reopened item.
     for name in ("title", "console", "language", "edition", "condition_score",
                  "set_name", "card_number", "variant", "grade"):
         value = getattr(item, name)
         if value not in (None, ""):
-            item.decisions[name] = Decision(value, 1.0, "user")
+            item.decisions[name] = Decision(value, 1.0, "voice")
     if item.canonical_title:
-        item.decisions["canonical_title"] = Decision(item.canonical_title, 1.0, "user")
+        item.decisions["canonical_title"] = Decision(item.canonical_title, 1.0, "catalog")
     if item.kind == "game":
         for name in _BOOL:
-            item.decisions[name] = Decision(getattr(item, name), 1.0, "user")
+            item.decisions[name] = Decision(getattr(item, name), 1.0, "voice")
     return item
 
 
