@@ -32,7 +32,7 @@ def fake_catalogue(tmp_path, monkeypatch):
         conn.executemany("INSERT OR IGNORE INTO name VALUES (?,?,?)", [(qid, n, lang) for n, lang in names])
     conn.commit()
     conn.close()
-    monkeypatch.setenv("COLLECTION_CATALOG", str(path))
+    monkeypatch.setenv("COLLECTION_DATA", str(tmp_path))
     titles._index.cache_clear()
     yield
     titles._index.cache_clear()

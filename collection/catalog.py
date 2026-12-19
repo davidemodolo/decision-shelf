@@ -15,31 +15,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .env import data_dir
+from .lexicon import PLATFORMS as LEXICON_PLATFORMS
+
 ENDPOINT = "https://query.wikidata.org/sparql"
 USER_AGENT = "collection-catalog/0.1 (personal game catalogue; Wikidata SPARQL)"
 
-#: Console code to Wikidata item (checked by hand).
-PLATFORMS: dict[str, str] = {
-    "NES": "Q172742", "FDS": "Q135321", "SNES": "Q183259", "N64": "Q184839", "64DD": "Q253044",
-    "GC": "Q182172", "WII": "Q8079", "WIIU": "Q56942", "NSW": "Q19610114", "NSW2": "Q122761124",
-    "GW": "Q215034", "GB": "Q186437", "GBC": "Q203992", "GBA": "Q188642", "VB": "Q164651",
-    "PMINI": "Q1759168", "DS": "Q170323", "DSI": "Q637178", "3DS": "Q203597", "N3DS": "Q17679679",
-    "PS1": "Q10677", "PS2": "Q10680", "PS3": "Q10683", "PS4": "Q5014725", "PS5": "Q63184502",
-    "PSP": "Q170325", "PSV": "Q188808", "PSVR": "Q16011703",
-    "XBOX": "Q132020", "X360": "Q48263", "XONE": "Q13361286", "XSX": "Q98973368",
-    "SG1000": "Q1136956", "SMS": "Q209868", "MD": "Q10676", "MCD": "Q1047516", "32X": "Q1063978",
-    "SAT": "Q200912", "DC": "Q184198", "GG": "Q751719", "PICO": "Q1374482",
-    "A2600": "Q206261", "A5200": "Q743222", "A7800": "Q753600", "LYNX": "Q753657",
-    "JAG": "Q650601", "JAGCD": "Q2739670", "AST": "Q627302",
-    "PCE": "Q1057377", "PCECD": "Q10854461", "PCFX": "Q1136902",
-    "NEOGEO": "Q1054350", "NEOCD": "Q2703883", "NGP": "Q1977455",
-    "WS": "Q1065792", "CDI": "Q1023103", "INTV": "Q1061441", "COLECO": "Q1046862",
-    "VECTREX": "Q767631", "ODY2": "Q576932", "NGAGE": "Q336434", "GIZMO": "Q909005",
-    "OUYA": "Q1391641", "EVERCADE": "Q74408971", "PLAYDATE": "Q63993524",
-    "C64": "Q99775", "AMIGA": "Q100047", "CD32": "Q695161", "MSX": "Q853547",
-    "ZX": "Q23882", "CPC": "Q478829", "SDECK": "Q107542665",
-}
-# PC, Mac and mobile are excluded: their digital-only titles would crowd the fuzzy search.
+#: Console code -> Wikidata item (checked by hand). PC, Mac and mobile have none: their digital-only titles
+#: would crowd the fuzzy search.
+PLATFORMS: dict[str, str] = {p.code: p.qid for p in LEXICON_PLATFORMS if p.qid}
 
 LANGS = ("it", "en", "mul")
 
@@ -57,7 +41,7 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
 
 def default_path() -> Path:
-    return Path(os.environ["COLLECTION_CATALOG"])
+    return data_dir() / "catalog.db"
 
 
 # ── download ─────────────────────────────────────────────────────────

@@ -1,8 +1,13 @@
-"""The draft item, the provenance of each of its fields and what is assumed before anything is said."""
+"""The draft item, the provenance of each of its fields and what is assumed before anything is said.
+
+The ``Item`` dataclass is the single definition of the fields: their types drive coercion and the database schema.
+"""
 
 from __future__ import annotations
 
+import dataclasses
 import os
+import typing
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -33,8 +38,6 @@ class Decision:
 
 @dataclass
 class Item:
-    kind: str = "game"  # "game" | "card" (cards: schema only, no extraction yet)
-    brand: str = ""
     title: str = ""
     canonical_title: str = ""
     console: str | None = None
@@ -48,20 +51,12 @@ class Item:
     condition_score: int | None = None
     notes: str = ""
     quantity: int = 1
-    set_name: str = ""
-    card_number: str = ""
-    variant: str = ""
-    grade: str = ""
     transcript: str = ""
     decisions: dict[str, Decision] = field(default_factory=dict)
 
     @property
     def complete(self) -> bool:
         return self.has_box and self.has_manual
-
-    @property
-    def display_name(self) -> str:
-        return f"{self.brand} {self.title}".strip()
 
     @property
     def has_title(self) -> bool:
@@ -80,13 +75,53 @@ class Item:
         self.decisions[name] = Decision(value, conf, source)
         return True
 
+    def forget(self, name: str) -> None:
+        """Back to the field's default, as if it had never been said."""
+        setattr(self, name, FIELD_DEFAULTS[name])
+        self.decisions.pop(name, None)
+
     def stated(self) -> set[str]:
         """Fields that come from what was said or typed, not from the catalogue or an assumption."""
         return {k for k, d in self.decisions.items() if d.source in {"voice", "user"}}
 
     @property
     def needs_review(self) -> bool:
-        return not self.title or self.conf("title") < 0.6 or (self.kind == "game" and self.console is None)
+        return not self.title or self.conf("title") < 0.6 or self.console is None
+
+
+#: Field name -> its type (``bool``, ``int``, ``int | None``, ``str``, ``str | None``).
+FIELD_TYPES: dict[str, Any] = {
+    name: hint for name, hint in typing.get_type_hints(Item).items() if name != "decisions"
+}
+FIELD_DEFAULTS: dict[str, Any] = {
+    f.name: f.default for f in dataclasses.fields(Item) if f.name in FIELD_TYPES
+}
+
+
+def base_type(name: str) -> type:
+    """``int`` for ``int | None``: the type a value of the field has when it is set."""
+    hint = FIELD_TYPES[name]
+    args = [a for a in typing.get_args(hint) if a is not type(None)]
+    return args[0] if args else hint
+
+
+def optional(name: str) -> bool:
+    return type(None) in typing.get_args(FIELD_TYPES[name])
+
+
+def coerce(name: str, value: Any) -> Any:
+    """A raw value (from the UI or the database) as the field's type; empty means the field's default."""
+    kind = base_type(name)
+    if kind is bool:
+        return bool(value)
+    if value in (None, ""):
+        return None if optional(name) else FIELD_DEFAULTS[name]
+    if kind is int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None if optional(name) else FIELD_DEFAULTS[name]
+    return str(value)
 
 
 def resolve_packaging(value: str | None = None) -> str:

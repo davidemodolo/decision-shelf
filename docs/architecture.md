@@ -32,7 +32,8 @@ Every field keeps its confidence and its source (`assumed`, `catalog`, `voice`,
 `you`). A weaker source never overwrites a stronger one: assumptions (box and
 manual, see [Hands-free session](hands-free.md)) and the catalogue fill gaps,
 what you say overwrites what you said before, what you type in the UI is final.
-A reopened item comes back as said, so the voice can still correct it.
+Sources are saved with the item, so a reopened item comes back exactly as it
+was: the voice can still correct what was said, never what you typed.
 
 ## The stack
 
@@ -62,5 +63,5 @@ browser mic ──16 kHz PCM──▶ WebSocket ──▶ Session (VAD → ASR �
   the 8 closest games, those on the spoken platform first, and the model picks
   one or none. The catalogue title is kept as `canonical_title` next to what you
   said, and fills the platform when you did not say it.
-* **Storage**: one SQLite table with a `kind` discriminator (cards have
-  columns but no pipeline yet).
+* **Storage**: one SQLite table whose columns are the fields of `Item`, plus
+  who set each field (see [Schema](schema.md)).

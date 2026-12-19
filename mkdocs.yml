@@ -1,5 +1,5 @@
 site_name: decision-shelf
-site_description: Local voice cataloguing for physical video games and trading cards
+site_description: Local voice cataloguing for physical video games
 site_url: https://davidemodolo.github.io/decision-shelf/
 repo_url: https://github.com/davidemodolo/decision-shelf
 theme:

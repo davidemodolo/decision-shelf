@@ -83,8 +83,7 @@ Docker, the CLI and the configuration are in the [documentation](https://davidem
 * [Architecture](docs/architecture.md) · [Hands-free session](docs/hands-free.md) · [Languages](docs/languages.md)
 * [Running it](docs/running.md) · [Decision model](docs/decision-model.md) · [Schema](docs/schema.md) · [Development](docs/development.md)
 
-> **Status**: video games on ~80 platforms. Trading cards have database columns
-> but are not understood yet.
+> **Status**: video games on ~80 platforms.
 
 ## Privacy
 

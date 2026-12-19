@@ -366,8 +366,7 @@ function renderDraft(m) {
 
 // ── session + library ──────────────────────────────────────────────
 function itemLabel(it) {
-  const name = [it.brand, it.title].filter(Boolean).join(' ') || it.display_name || '(untitled)';
-  return name;
+  return it.title || '(untitled)';
 }
 function packPills(it) {
   if (it.sealed) return ['sealed'];
@@ -402,7 +401,7 @@ function renderLibrary() {
     if (filter === 'review' && !it.needs_review) return false;
     if (!q) return true;
     const label = (META.consoles[it.console] || '');
-    return [it.brand, it.title, it.canonical_title, it.console, label, it.edition, it.notes]
+    return [it.title, it.canonical_title, it.console, label, it.edition, it.notes]
       .some(x => (x || '').toLowerCase().includes(q));
   });
   if (!rows.length) { host.append(el('div', { class: 'empty' }, LIB.length ? 'No results.' : 'Library is empty.')); return; }

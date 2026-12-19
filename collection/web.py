@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import queue
 import threading
@@ -8,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse
 
 from . import db
@@ -87,21 +88,6 @@ def packaging() -> dict[str, Any]:
     }
 
 
-@app.post("/api/items")
-def create_item(item: dict = Body(...)) -> dict[str, Any]:
-    with db.connection() as conn:
-        return {"id": db.insert(conn, item)}
-
-
-@app.patch("/api/items/{item_id}")
-def patch_item(item_id: int, changes: dict = Body(...)) -> dict[str, Any]:
-    with db.connection() as conn:
-        if db.get(conn, item_id) is None:
-            raise HTTPException(404, "not found")
-        db.update(conn, item_id, changes)
-        return {"ok": True}
-
-
 @app.delete("/api/items/{item_id}")
 def remove_item(item_id: int) -> dict[str, Any]:
     with db.connection() as conn:
@@ -111,10 +97,10 @@ def remove_item(item_id: int) -> dict[str, Any]:
 
 @app.get("/api/export.csv", response_class=PlainTextResponse)
 def export_csv() -> str:
-    out = Path(db.DB_PATH).parent / "collection_export.csv"
+    out = io.StringIO()
     with db.connection() as conn:
         db.export_csv(conn, out)
-    return out.read_text(encoding="utf-8")
+    return out.getvalue()
 
 
 @app.websocket("/ws")
