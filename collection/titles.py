@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -10,7 +11,6 @@ from rapidfuzz import fuzz, process
 
 from .decider import Backend
 from .lexicon import CONSOLE_LABELS
-from .text import fold
 from .understand import NOT_SAID
 
 CANDIDATES = 8
@@ -30,6 +30,12 @@ class Match:
     title: str
     console: str | None
     conf: float
+
+
+def fold(text: str) -> str:
+    """Lowercase without accents: "Pokémon" -> "pokemon"."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).lower()
 
 
 def _norm(text: str) -> str:

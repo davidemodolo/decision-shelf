@@ -144,7 +144,7 @@ def test_a_reopened_item_can_still_be_corrected_by_voice(tmp_path, monkeypatch):
     """Saved values come back as spoken ones, not as edits, so the voice can still change them."""
     from collection.conversation import DbStore
 
-    monkeypatch.setattr("collection.db.DB_PATH", tmp_path / "collection.db")
+    monkeypatch.setenv("COLLECTION_DATA", str(tmp_path))
     conv = Conversation(backend=ScriptedModel(SCRIPT), store=DbStore())
     conv.hear("Dark Souls per Xbox 360")
     conv.hear("salva")
@@ -176,3 +176,31 @@ def test_what_is_assumed_can_be_configured():
         conv.hear("Dark Souls per Xbox 360")
         said = tuple(getattr(conv.draft, f) if f in conv.draft.decisions else None for f in ("has_box", "has_manual"))
         assert said == expected
+
+
+def _db_conversation(tmp_path, monkeypatch):
+    from collection.conversation import DbStore
+
+    monkeypatch.setenv("COLLECTION_DATA", str(tmp_path))
+    return Conversation(backend=ScriptedModel(SCRIPT), store=DbStore())
+
+
+def test_a_reopened_item_keeps_who_set_each_field(tmp_path, monkeypatch):
+    conv = _db_conversation(tmp_path, monkeypatch)
+    conv.hear("Dark Souls per Xbox 360")
+    conv.edit({"has_extras": True})
+    conv.hear("salva")
+    conv.hear("riapri l'ultimo")
+    sources = {name: d.source for name, d in conv.draft.decisions.items()}
+    assert sources == {"title": "voice", "console": "voice", "has_extras": "user",
+                       "has_box": "assumed", "has_manual": "assumed"}
+
+
+def test_an_edit_still_wins_over_voice_after_reopening(tmp_path, monkeypatch):
+    conv = _db_conversation(tmp_path, monkeypatch)
+    conv.hear("Dark Souls per Xbox 360")
+    conv.edit({"has_manual": True})
+    conv.hear("salva")
+    conv.hear("riapri l'ultimo")
+    conv.hear("senza manuale")
+    assert conv.draft.has_manual is True

@@ -1,4 +1,4 @@
-"""Minimal .env loader, run on package import so every entry point sees the same configuration."""
+"""Configuration: the ``.env`` file (loaded on package import, never overriding real variables) and the data folder."""
 
 from __future__ import annotations
 
@@ -20,23 +20,18 @@ def load_env(path: Path | None = None) -> dict[str, str]:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        key = key.strip()
-        if key.startswith("export "):
-            key = key[len("export "):].strip()
+        key = key.strip().removeprefix("export ").strip()
         value = value.strip().strip('"').strip("'")
         loaded[key] = value
         os.environ.setdefault(key, value)
     return loaded
 
 
-def data_paths() -> Path:
-    """Folder for the database, catalogue and exports (``./data``, ``/data`` in Docker)."""
+def data_dir() -> Path:
+    """Folder for the database, catalogue and exports: ``COLLECTION_DATA``, else ``./data`` (read on every call)."""
     data = Path(os.environ.get("COLLECTION_DATA") or ROOT / "data")
     data.mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault("COLLECTION_DB", str(data / "collection.db"))
-    os.environ.setdefault("COLLECTION_CATALOG", str(data / "catalog.db"))
     return data
 
 
 load_env()
-DATA_DIR = data_paths()

@@ -20,5 +20,4 @@ The model never writes text: it answers bounded questions with probabilities and
 locates the title in your words. Start with [Architecture](architecture.md),
 then [Running it](running.md).
 
-> **Status**: video games on ~80 platforms. Trading cards have database columns
-> but are not understood yet.
+> **Status**: video games on ~80 platforms.

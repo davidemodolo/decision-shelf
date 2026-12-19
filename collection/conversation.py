@@ -11,12 +11,12 @@ import functools
 import threading
 from typing import Any, Callable, Protocol
 
-from . import titles
+from . import db, titles
 from .decider import Backend
-from .item import Item, assume, new_item, resolve_packaging
+from .item import FIELD_TYPES, Item, assume, coerce, new_item, resolve_packaging
 from .understand import NOT_SAID, Reading, read
 
-ITEM_FIELDS = {f.name for f in dataclasses.fields(Item)} - {"decisions", "transcript", "kind"}
+EDITABLE_FIELDS = set(FIELD_TYPES) - {"transcript"}
 KEY_FIELDS = ("title", "console", "language", "has_box", "has_manual", "condition_score")
 
 
@@ -24,7 +24,6 @@ def item_to_dict(item: Item) -> dict[str, Any]:
     data = dataclasses.asdict(item)
     data.pop("decisions", None)
     data["complete"] = item.complete
-    data["display_name"] = item.display_name
     data["needs_review"] = item.needs_review
     data["confidence"] = {k: round(v.conf, 3) for k, v in item.decisions.items()}
     data["source"] = {k: v.source for k, v in item.decisions.items()}
@@ -41,22 +40,18 @@ class Store(Protocol):
 
 class DbStore:
     def insert(self, item: Item) -> int:
-        from . import db
         with db.connection() as conn:
             return db.insert(conn, item)
 
     def update(self, item_id: int, item: Item) -> None:
-        from . import db
         with db.connection() as conn:
-            db.update(conn, item_id, db.item_to_row(item))
+            db.update(conn, item_id, item)
 
     def delete(self, item_id: int) -> None:
-        from . import db
         with db.connection() as conn:
             db.delete(conn, item_id)
 
     def get(self, item_id: int) -> Item | None:
-        from . import db
         with db.connection() as conn:
             row = db.get(conn, item_id)
         return db.row_to_item(row) if row else None
@@ -97,7 +92,7 @@ def _is_empty(item: Item | None) -> bool:
 
 def _identity(item: Item) -> Item:
     """The same game, as the start of another copy."""
-    copy_ = Item(kind=item.kind, brand=item.brand)
+    copy_ = Item()
     for name in ("title", "canonical_title"):
         if name in item.decisions:
             dec = item.decisions[name]
@@ -106,16 +101,15 @@ def _identity(item: Item) -> Item:
 
 
 def _advance(draft: Item | None, reading: Reading, packaging: str) -> tuple[Item | None, Item | None]:
-    """The draft after this sentence, and the draft it closes (to be saved), if any."""
+    """The draft after this sentence (a new object, the given one is left untouched) and the draft it closes, if any."""
     if reading.about == NOT_SAID:
         return draft, None
     closed = None
     if reading.about in {"new", "copy"} and not _is_empty(draft):
         closed = draft
         draft = _identity(draft) if reading.about == "copy" else Item()
-    elif draft is not None:
-        draft = copy.deepcopy(draft)
-    draft = draft or Item()
+    else:
+        draft = copy.deepcopy(draft) if draft is not None else Item()
     assume(draft, packaging)
     for name, (value, conf) in reading.fields.items():
         draft.set(name, value, conf, "voice")
@@ -152,13 +146,12 @@ class Conversation:
             return
         draft, closed = _advance(self.draft, reading, self.packaging)
         if closed is not None:
-            self._save(closed, reason="new_item")
+            self._save(closed, self.draft_id, reason="new_item")
             self._start(draft)
-        elif draft is not self.draft:
-            if self.draft is None:
-                self._start(draft)
-            else:
-                self.draft = draft
+        elif self.draft is None and draft is not None:
+            self._start(draft)
+        else:
+            self.draft = draft
         if self.draft is not None and "title" in reading.fields:
             self._recanonicalise(self.draft)
         self._emit_draft(text, final=True, reading=reading)
@@ -180,8 +173,7 @@ class Conversation:
 
     @_locked
     def commit(self, reason: str = "manual") -> int | None:
-        draft = self.draft
-        item_id = self._save(draft, reason) if draft is not None else None
+        item_id = self._save(self.draft, self.draft_id, reason) if self.draft is not None else None
         self._reset()
         return item_id
 
@@ -225,12 +217,11 @@ class Conversation:
         draft = self.draft
         assert draft is not None
         for name, value in changes.items():
-            if name not in ITEM_FIELDS:
+            if name not in EDITABLE_FIELDS:
                 continue
-            value = _coerce(name, value)
+            value = coerce(name, value)
             if value in (None, "") and name != "title":
-                setattr(draft, name, value)
-                draft.decisions.pop(name, None)
+                draft.forget(name)
             else:
                 draft.set(name, value, 1.0, "user")
         if "title" in changes:
@@ -242,13 +233,14 @@ class Conversation:
         self.commit(reason=reason)
         self._emit_draft("", final=True)
 
-    def _save(self, draft: Item, reason: str) -> int | None:
+    def _save(self, draft: Item, item_id: int | None, reason: str) -> int | None:
+        """Updates the saved item ``item_id`` (a reopened draft) or inserts a new one."""
         if not draft.has_title:
             if draft.stated():
                 self.emit({"type": "discarded", "item": item_to_dict(draft), "reason": "missing_title"})
             return None
-        if self.draft_id is not None and draft is self.draft:
-            item_id, updated = self.draft_id, True
+        if item_id is not None:
+            updated = True
             self.store.update(item_id, draft)
         else:
             item_id, updated = self.store.insert(draft), False
@@ -257,7 +249,7 @@ class Conversation:
         return item_id
 
     def _preview(self, reading: Reading) -> None:
-        draft, closed = _advance(copy.deepcopy(self.draft), reading, self.packaging)
+        draft, closed = _advance(self.draft, reading, self.packaging)
         self.emit({
             "type": "draft",
             "final": False,
@@ -282,8 +274,7 @@ class Conversation:
         if found is None:
             for name in ("canonical_title", "console"):
                 if item.decisions.get(name) and item.decisions[name].source == "catalog":
-                    del item.decisions[name]
-                    setattr(item, name, "" if name == "canonical_title" else None)
+                    item.forget(name)
             return
         item.set("canonical_title", found.title, found.conf, "catalog")
         if found.console:
@@ -305,19 +296,6 @@ class Conversation:
 def _reading_dict(reading: Reading) -> dict[str, Any]:
     return {"about": reading.about, "command": reading.command,
             "fields": {k: {"value": v, "conf": c} for k, (v, c) in reading.fields.items()}}
-
-
-def _coerce(name: str, value: Any) -> Any:
-    if name in {"has_game", "has_box", "has_manual", "has_extras", "sealed"}:
-        return bool(value)
-    if name in {"condition_score", "quantity"}:
-        try:
-            return int(value) if value not in (None, "") else None
-        except (TypeError, ValueError):
-            return None
-    if name in {"console", "language"}:
-        return value or None
-    return "" if value is None else str(value)
 
 
 __all__ = ["Conversation", "DbStore", "MemoryStore", "item_to_dict"]

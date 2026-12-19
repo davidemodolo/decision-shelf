@@ -7,8 +7,8 @@ import time
 from pathlib import Path
 
 from . import db
+from .env import ROOT, data_dir
 
-ROOT = Path(db.ROOT)
 EVAL_SET = ROOT / "tests" / "eval" / "sentences.jsonl"
 
 
@@ -65,8 +65,8 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
-    with db.connection() as conn:
-        n = db.export_csv(conn, args.path)
+    with db.connection() as conn, open(args.path, "w", newline="", encoding="utf-8") as out:
+        n = db.export_csv(conn, out)
     print(f"exported {n} items to {args.path}")
     return 0
 
@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     pc.set_defaults(func=cmd_catalog)
 
     px = sub.add_parser("export", help="export to CSV")
-    px.add_argument("path", nargs="?", default=str(ROOT / "collection_export.csv"))
+    px.add_argument("path", nargs="?", default=str(data_dir() / "collection_export.csv"))
     px.set_defaults(func=cmd_export)
 
     ps = sub.add_parser("stats", help="collection totals")

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 
@@ -35,12 +34,10 @@ class Vad:
             min_silence_duration_ms=min_silence_ms,
             speech_pad_ms=speech_pad_ms,
         )
-        self._fed = 0
 
     def feed(self, frame: np.ndarray) -> VadEvent | None:
         import torch  # noqa: PLC0415
 
-        self._fed += len(frame)
         result = self._it(torch.from_numpy(frame), return_seconds=False)
         if not result:
             return None
@@ -57,7 +54,3 @@ class Vad:
     def reset(self) -> None:
         """Only between streams: sample counts restart from zero."""
         self._it.reset_states()
-
-    @property
-    def fed(self) -> int:
-        return self._fed

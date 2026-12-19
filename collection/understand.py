@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .decider import Backend
-from .item import Item
+from .item import Item, base_type, coerce
 from .lexicon import CONSOLE_LABELS, EDITIONS, REGIONS
 
 SPAN_MIN = 0.35
@@ -117,7 +117,7 @@ class Reading:
 def summary(item: Item | None) -> str:
     if item is None or not (item.has_title or item.stated()):
         return "(no game yet)"
-    parts = [item.display_name or "(untitled)"]
+    parts = [item.title or "(untitled)"]
     if item.console:
         parts.append(CONSOLE_LABELS.get(item.console, item.console))
     for name, label in (("has_box", "box"), ("has_manual", "manual")):
@@ -154,11 +154,9 @@ def _field_value(name: str, raw: dict) -> tuple[Any, float] | None:
     if choice in (None, NOT_SAID):
         return None
     conf = round(float(raw.get("confidence") or 0.0), 3)
-    if name in {"has_box", "has_manual", "has_extras", "sealed"}:
+    if base_type(name) is bool:
         return choice == "yes", conf
-    if name in {"condition_score", "quantity"}:
-        return int(choice), conf
-    return choice, conf
+    return coerce(name, choice), conf
 
 
 def _span_value(name: str, spans: list[dict]) -> tuple[str, float] | None:
