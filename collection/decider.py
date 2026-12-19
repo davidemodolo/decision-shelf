@@ -7,10 +7,11 @@ import threading
 from pathlib import Path
 from typing import Protocol
 
-ROOT = Path(__file__).resolve().parent.parent
+from .env import ROOT
+
 MODEL_REPO = "perplexity-ai/pplx-decider-flash-v1.3"
-#: The Locate adapter verifies the base files' hashes; later revisions ship a tokenizer it was not trained on.
-MODEL_REVISION = "ae5d96aa6de2d36f6e4a1c886fe8347445c4be8b"
+#: The first revision with Locate (adapter and pplx-decider 0.5.0); the next one changes the tokenizer the adapter checks.
+MODEL_REVISION = "d06fb3f2d97e0a52325a0d463c450cf0338f44fe"
 MODEL_ENV = "COLLECTION_DECIDER_MODEL"
 DEVICE_ENV = "COLLECTION_DECIDER_DEVICE"
 MODE_ENV = "COLLECTION_DECIDER_MODE"

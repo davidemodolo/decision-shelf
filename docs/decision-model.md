@@ -12,9 +12,13 @@ uv pip install --python .venv/bin/python --no-deps ./models/pplx-decider-flash-v
 ```
 
 `download-model` fetches the checkpoint at a **pinned revision**
-(`MODEL_REVISION` in `collection/decider.py`). Later revisions on Hugging Face
-ship a `tokenizer.json` that the Locate adapter was not trained on, and the
-adapter refuses to load on them. Its dependencies (`torchvision`, `pillow`) are
+(`MODEL_REVISION` in `collection/decider.py`): the first revision that ships
+the Locate adapter and its inference code (`pplx-decider` 0.5.0). Earlier
+revisions have no Locate at all (the server reports
+`type must be 'choice', 'noul' or 'score'`); later ones ship a `tokenizer.json`
+that the adapter was not trained on, and it refuses to load on them. After
+changing the revision, download again and reinstall `source/` (and rebuild the
+Docker image, which installs it at build time). Its dependencies (`torchvision`, `pillow`) are
 in `requirements.txt`, because the package is installed with `--no-deps`.
 
 | var | default | meaning |
